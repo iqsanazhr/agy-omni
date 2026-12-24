@@ -141,17 +141,21 @@ sequenceDiagram
 
 ---
 
-## Complete Setup, Build, Test &amp; Deploy Guide
+## Complete Step-by-Step Setup, Build &amp; Deploy Guide
 
 ### Prerequisites
-- **Node.js:** `22.12.0+`
-- **OS:** Windows 11 `x64` *(macOS &amp; Linux supported for patching/dev)*
-- **OmniSwarm Binary (`omniswarm.exe`):** Download from [GitHub Releases](https://github.com/iqsanazhr/agy-omni/releases) or compile from [iqsanazhr/omniswarm](https://github.com/iqsanazhr/omniswarm) (`cargo build --release --bin omniswarm`).
+- **OS:** Windows 11 `x64` *(macOS &amp; Linux also supported for patching &amp; development)*
+- **Node.js:** `22.12.0+` (`node -v`) and **Git** (`git --version`)
+- **Antigravity Desktop:** Installed locally (standard per-user install or standalone folder)
+- **Chromium / Microsoft Edge:** Installed locally *(auto-discovered by OmniSwarm's `NativeBrowserEngine` — zero browser extensions required)*
+- **Rust Toolchain *(Optional)*:** Only needed if you prefer compiling `omniswarm` from source instead of downloading the prebuilt release binary
 
 > **Why is `omniswarm.exe` not committed inside git history?**  
-> To keep the repository lightweight and clean, the compiled ~11 MB binary is excluded via `.gitignore` and distributed via **GitHub Releases** (or built directly from [omniswarm](https://github.com/iqsanazhr/omniswarm)), then bundled into Antigravity at deploy time using `--omni-bin`.
+> To keep `git clone` fast and lightweight, the compiled ~11 MB binary is excluded via `.gitignore` and distributed via **[GitHub Releases](https://github.com/iqsanazhr/agy-omni/releases/latest)** (with SHA-256 checksums), then bundled cleanly into Antigravity at deploy time via `--omni-bin`.
 
-### Step-by-Step Build &amp; Verification
+---
+
+### Step 1 — Clone &amp; Build `agy-omni`
 
 ```powershell
 # 1. Clone the repository
@@ -161,33 +165,81 @@ Set-Location .\agy-omni
 # 2. Install dependencies
 npm install
 
-# 3. Compile TypeScript
+# 3. Compile TypeScript (src/ -> dist/)
 npm run build
 
-# 4. Run the full verification suite (77 suites / 1,900 tests)
+# 4. (Optional) Verify full test suite (77 suites / 1,900 tests) & lint
 npm test
-
-# 5. Run ESLint static analysis
 npm run lint
 ```
 
-### Deploy &amp; Bundle Into Antigravity Desktop (Windows)
+---
 
-Close Antigravity Desktop completely, download the prebuilt `omniswarm.exe` from [GitHub Releases](https://github.com/iqsanazhr/agy-omni/releases/latest), then run:
+### Step 2 — Get the `omniswarm` Engine Binary
+
+Choose **Option A** (fastest, Windows `x64` — no Rust required) or **Option B** (compile from source on Windows / macOS / Linux):
+
+#### Option A: Download Prebuilt Binary from GitHub Releases *(Recommended for Windows)*
+```powershell
+# Download omniswarm.exe and its official SHA-256 checksum
+Invoke-WebRequest "https://github.com/iqsanazhr/agy-omni/releases/latest/download/omniswarm.exe" -OutFile ".\omniswarm.exe"
+Invoke-WebRequest "https://github.com/iqsanazhr/agy-omni/releases/latest/download/SHA256SUMS.txt" -OutFile ".\SHA256SUMS.txt"
+
+# Verify SHA-256 integrity (hashes must match)
+(Get-FileHash .\omniswarm.exe -Algorithm SHA256).Hash.ToLower()
+Get-Content .\SHA256SUMS.txt
+```
+
+#### Option B: Build `omniswarm` From Source *(Any OS)*
+```powershell
+git clone https://github.com/iqsanazhr/omniswarm.git ..\omniswarm
+Set-Location ..\omniswarm
+cargo build --release --bin omniswarm
+# Compiled binary: ..\omniswarm\target\release\omniswarm.exe (or omniswarm on macOS/Linux)
+Set-Location ..\agy-omni
+```
+
+---
+
+### Step 3 — Locate Your Antigravity `resources` Folder &amp; Close the App
+
+Before patching, **close every running Antigravity Desktop window** so `app.asar` and the language server are not locked:
 
 ```powershell
-# 1. Download prebuilt omniswarm.exe (Windows x64) from GitHub Releases
-Invoke-WebRequest "https://github.com/iqsanazhr/agy-omni/releases/latest/download/omniswarm.exe" -OutFile ".\omniswarm.exe"
+# Check if Antigravity is still running
+Get-Process | Where-Object { $_.ProcessName -match 'antigravity' } | Select-Object ProcessName, Id
+```
 
-# (Optional) Verify SHA-256 checksum against SHA256SUMS.txt
-Get-FileHash .\omniswarm.exe -Algorithm SHA256
+Find your Antigravity Desktop `resources` directory (pick the one that exists on your machine):
+- **Default per-user install (Windows):** `"$env:LOCALAPPDATA\Programs\antigravity\resources"`
+- **Standalone / shared install (Windows):** `"C:\Apps\Antigravity-AddModel\resources"`
 
-# 2. Patch Antigravity Desktop + bundle omniswarm.exe into resources/bin/
+Run a non-destructive pre-check first:
+```powershell
+$Resources = "$env:LOCALAPPDATA\Programs\antigravity\resources"
+# Or: $Resources = "C:\Apps\Antigravity-AddModel\resources"
+
+node scripts/deploy.mjs --check --resources $Resources
+```
+
+---
+
+### Step 4 — Patch Antigravity &amp; Bundle `omniswarm.exe`
+
+Run the transactional deployer (use **PowerShell as Administrator** if your Antigravity folder is inside a protected path such as `C:\Program Files\`):
+
+```powershell
 node scripts/deploy.mjs `
   --patch-language-server `
   --omni-bin ".\omniswarm.exe" `
-  --resources "C:\Apps\Antigravity-AddModel\resources"
+  --resources $Resources
 ```
+
+What `deploy.mjs` does automatically:
+1. Saves an external SHA-256-verified restore backup outside the app folder.
+2. Patches `app.asar` with Antigravity Omni (`omniSidecar`, `omniBootstrap`, `omniIpc`, native `Omni System` UI, and local proxy).
+3. Patches the language server endpoint transactionally (`--patch-language-server`).
+4. Copies `omniswarm.exe` into `<resources>\bin\omniswarm.exe` with rollback protection on failure.
 
 Useful `scripts/deploy.mjs` flags:
 
@@ -196,18 +248,66 @@ Useful `scripts/deploy.mjs` flags:
 | `--omni-bin <path>` | Explicitly bundles the given `omniswarm.exe` (or `omniswarm` on macOS/Linux) into `resources/bin/` with SHA-256 backup/rollback tracking. |
 | `--no-omni-bin` | Skips bundling the OmniSwarm binary (useful when managing the binary externally via `OMNISWARM_BIN`). |
 | `--patch-language-server` | Transactionally patches the language server endpoint alongside `app.asar`. |
+| `--resources <path>` | Explicitly targets a specific Antigravity `resources` directory. |
 | `--check` | Verifies current patch and restore-point integrity without modifying files. |
 | `--restore` | Cleanly restores the original Antigravity installation and removes/restores the bundled OmniSwarm binary. |
 
-### Optional: Apply Ready-to-Use Subagent Defaults Template
+#### Optional: Apply Recommended Subagent Defaults Template
+Pre-configure wildcard subagent routing (`"*"` → `models/omniswarm-helium-task`) before launching:
 
 ```powershell
-# Default all subagents ("*", browser, research, self) -> models/omniswarm-helium-task
-Copy-Item "templates\omniswarm\addon_settings.json" "$env:USERPROFILE\.gemini\antigravity\addon_settings.json"
-Copy-Item "templates\omniswarm\addon_settings.json" "C:\Apps\Antigravity-AddModel\addon_settings.json"
+New-Item -ItemType Directory -Force "$env:USERPROFILE\.gemini\antigravity" | Out-Null
+Copy-Item "templates\omniswarm\addon_settings.json" "$env:USERPROFILE\.gemini\antigravity\addon_settings.json" -Force
+
+# Optional shared fallback beside Antigravity.exe (useful on multi-profile Windows PCs)
+$AppRoot = Split-Path -Parent $Resources
+Copy-Item "templates\omniswarm\addon_settings.json" (Join-Path $AppRoot "addon_settings.json") -Force
 ```
 
-Then launch **Antigravity Desktop** and open **Settings → OMNI → Omni System** to manage Gemini accounts, live quotas, Custom Providers, and routing natively.
+---
+
+### Step 5 — First-Run Configuration Inside Antigravity Desktop
+
+Launch **Antigravity Desktop** normally — **you do not need to open OmniSwarm separately** and **you do not need to edit `custom_models.json` manually**:
+
+1. **Automatic Sidecar &amp; Model Bootstrap:** On startup, `omniSidecar.ts` launches `<resources>\bin\omniswarm.exe serve --no-swarm` on `127.0.0.1` and `omniBootstrap.ts` encrypts the local gateway token via `cryptoStore` and syncs all **9 OmniSwarm models** (`Auto`, `Helium Low/Med/High`, `Neon Low/Med/High`, `Helium Task`, `Neon Task`) into the model picker.
+2. **Open `Settings → OMNI → Omni System`** in Antigravity Desktop and verify each tab:
+   - **Overview &amp; Engine:** Confirm status is **`running`** (or **`reused`**). Click **Run Doctor** to verify Chromium, SQLite FTS5, and catalog readiness.
+   - **Gemini Accounts:** Click **Login with Browser** (or **Add Cookie**) using a **dedicated secondary Google account**, then click **Verify All / Sync** and check that your live 5-hour &amp; weekly quotas appear.
+   - **Routing &amp; Subagents:** Enable **Hybrid Cursor (`x-omni-use-cursor: 1`)** and set wildcard **`*`** subagent routing to **`models/omniswarm-helium-task`** (recommended for fast, stable `browser` / `research` / `self` subagents).
+   - **Custom Providers *(Optional BYOK)*:** Add any OpenAI-compatible provider URL + API key (or `env:YOUR_API_KEY_VAR`) and click **Scan Models** to expose external models directly in Antigravity.
+   - **Gateway &amp; Security:** Inspect active loopback ports (`127.0.0.1`) and copy/rotate local tokens safely (tokens stay masked in UI &amp; logs).
+3. **Select a Model &amp; Start Chatting:** Pick **`OmniSwarm Neon`** / **`OmniSwarm Helium`** / **`OmniSwarm Neon Task`** in the Antigravity model picker — live quotas, thinking traces, tool calling, and Hybrid Cursor sessions work automatically.
+
+---
+
+### Step 6 — Updating, Reverting &amp; Troubleshooting
+
+#### Updating After an Antigravity Desktop or `agy-omni` Update
+```powershell
+Set-Location .\agy-omni
+git pull origin main
+npm install
+npm run build
+# Close Antigravity Desktop, then re-apply the patch:
+node scripts/deploy.mjs --patch-language-server --omni-bin ".\omniswarm.exe" --resources $Resources
+```
+
+#### Completely Reverting to Vanilla Antigravity Desktop
+```powershell
+# Close Antigravity Desktop first, then restore pristine original bytes & remove bundled binary:
+node scripts/deploy.mjs --restore --resources $Resources
+```
+
+#### Quick Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| **Omni System shows `status: error` / binary missing** | `omniswarm.exe` was not bundled or `OMNISWARM_BIN` is unset. | Re-run `deploy.mjs` with `--omni-bin ".\omniswarm.exe"` (or set `OMNISWARM_BIN`). |
+| **`EACCES` / `Access is denied` during `deploy.mjs`** | Antigravity is still running (file lock) or installed under a protected folder. | Close all `Antigravity.exe` processes (`Task Manager` / `Stop-Process`), and run PowerShell **as Administrator** if under `C:\Program Files`. |
+| **Models do not appear in the model picker** | First-run sync ran before the sidecar finished initializing. | Open **Settings → OMNI → Omni System → Overview &amp; Engine**, click **Sync Models**, then restart Antigravity Desktop. |
+| **Port `8081` or `8768` already in use** | Another standalone `OmniSwarm.exe` or local service holds the port. | `omniSidecar.ts` automatically reuses a healthy OmniSwarm daemon (`status: reused`) or dynamically allocates free `127.0.0.1` ports if occupied by another app. |
+| **Quota or account errors on Gemini Web** | Expired session cookie or temporary Google rate limit. | Open **Settings → OMNI → Omni System → Gemini Accounts**, click **Login with Browser** to refresh the session, or add an official API in **Custom Providers**. |
 
 ---
 
