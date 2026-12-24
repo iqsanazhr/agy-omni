@@ -163,7 +163,16 @@ describe('createOmniActions (omni:* IPC handlers)', () => {
     expect(f.adminFetch).toHaveBeenLastCalledWith(
       'POST',
       '/api/native-engine/login',
-      { label: 'Work' },
+      { label: 'Work', new_account: true },
+      { timeoutMs: 310_000 },
+    );
+
+    // Explicit account_id re-login must NOT force new_account: true
+    await f.actions['omni:accounts-login']({ account_id: 'acc-existing' });
+    expect(f.adminFetch).toHaveBeenLastCalledWith(
+      'POST',
+      '/api/native-engine/login',
+      { account_id: 'acc-existing' },
       { timeoutMs: 310_000 },
     );
 
@@ -171,6 +180,8 @@ describe('createOmniActions (omni:* IPC handlers)', () => {
     expect(f.adminFetch).toHaveBeenLastCalledWith('POST', '/api/accounts', {
       secure_1psid: 'cookie-val',
       label: 'Personal',
+      raw: '__Secure-1PSID=cookie-val',
+      cookie: '__Secure-1PSID=cookie-val',
     });
 
     await f.actions['omni:accounts-patch']({ id: 'acc/1', enabled: false, max_concurrency: 4 });

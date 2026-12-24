@@ -3841,13 +3841,28 @@ function bootCustomPreload(): void {
           const payload: Record<string, unknown> = {
             label: labelInput.value.trim() || undefined,
           };
-          if (rawCookie.value.trim()) {
-            payload.cookie = rawCookie.value.trim();
-            payload.cookies = rawCookie.value.trim();
+          const rawVal = rawCookie.value.trim();
+          const psidVal = psid.value.trim();
+          const psidtsVal = psidts.value.trim();
+          const psidccVal = psidcc.value.trim();
+          if (rawVal) {
+            payload.raw = rawVal;
+            payload.cookie = rawVal;
+            payload.cookies = rawVal;
+          } else {
+            const cookieParts: string[] = [];
+            if (psidVal) cookieParts.push(`__Secure-1PSID=${psidVal}`);
+            if (psidtsVal) cookieParts.push(`__Secure-1PSIDTS=${psidtsVal}`);
+            if (psidccVal) cookieParts.push(`__Secure-1PSIDCC=${psidccVal}`);
+            if (cookieParts.length > 0) {
+              const assembled = cookieParts.join('; ');
+              payload.raw = assembled;
+              payload.cookie = assembled;
+            }
           }
-          if (psid.value.trim()) payload.secure_1psid = psid.value.trim();
-          if (psidts.value.trim()) payload.secure_1psidts = psidts.value.trim();
-          if (psidcc.value.trim()) payload.secure_1psidcc = psidcc.value.trim();
+          if (psidVal) payload.secure_1psid = psidVal;
+          if (psidtsVal) payload.secure_1psidts = psidtsVal;
+          if (psidccVal) payload.secure_1psidcc = psidccVal;
           if (!payload.cookie && !payload.secure_1psid) {
             throw new Error('Provide __Secure-1PSID or a raw Cookie string.');
           }
@@ -3887,10 +3902,10 @@ function bootCustomPreload(): void {
       button(
         'Login via Browser',
         async () => {
-          setStatus(status, 'Opening browser login…');
-          const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.loginAccount({}));
+          setStatus(status, 'Opening isolated browser login for new account…');
+          const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.loginAccount({ new_account: true }));
           if (out.error || out.ok === false) setStatus(status, String(out.error || 'Browser login failed.'), true);
-          else setStatus(status, 'Browser login flow started / completed.');
+          else setStatus(status, 'New Gemini account added via browser login.');
           await reload();
         },
         status,
@@ -3968,6 +3983,22 @@ function bootCustomPreload(): void {
             async () => {
               await omniAPI.patchAccount({ id: acc.id, enabled: !enabled });
               setStatus(status, `${enabled ? 'Disabled' : 'Enabled'} ${acc.label || acc.id}.`);
+              await reload();
+            },
+            status,
+          ),
+          button(
+            'Re-login',
+            async () => {
+              setStatus(status, `Opening browser re-login for ${acc.label || acc.id}…`);
+              const out = unwrapOmniPayload<Record<string, unknown>>(
+                await omniAPI.loginAccount({ account_id: acc.id }),
+              );
+              if (out.error || out.ok === false) {
+                setStatus(status, String(out.error || 'Browser re-login failed.'), true);
+              } else {
+                setStatus(status, `Re-authenticated ${acc.label || acc.id}.`);
+              }
               await reload();
             },
             status,

@@ -286,7 +286,14 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
     },
 
     'omni:accounts-login': async (payload?: unknown) => {
-      const body = asRecord(payload);
+      const incoming = asRecord(payload);
+      const hasExplicitTarget =
+        (typeof incoming.account_id === 'string' && incoming.account_id.trim().length > 0) ||
+        (typeof incoming.profile_id === 'string' && incoming.profile_id.trim().length > 0);
+      const body: Record<string, unknown> = { ...incoming };
+      if (!hasExplicitTarget && typeof body.new_account !== 'boolean') {
+        body.new_account = true;
+      }
       const res = await adminFetch<Record<string, unknown>>('POST', '/api/native-engine/login', body, {
         timeoutMs: LOGIN_TIMEOUT_MS,
       });
@@ -294,7 +301,32 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
     },
 
     'omni:accounts-add-cookie': async (payload?: unknown) => {
-      const body = asRecord(payload);
+      const incoming = asRecord(payload);
+      const body: Record<string, unknown> = { ...incoming };
+      const existingRaw =
+        (typeof body.raw === 'string' && body.raw.trim()) ||
+        (typeof body.cookie === 'string' && body.cookie.trim()) ||
+        (typeof body.cookies === 'string' && body.cookies.trim()) ||
+        '';
+      if (!existingRaw) {
+        const parts: string[] = [];
+        if (typeof body.secure_1psid === 'string' && body.secure_1psid.trim()) {
+          parts.push(`__Secure-1PSID=${body.secure_1psid.trim()}`);
+        }
+        if (typeof body.secure_1psidts === 'string' && body.secure_1psidts.trim()) {
+          parts.push(`__Secure-1PSIDTS=${body.secure_1psidts.trim()}`);
+        }
+        if (typeof body.secure_1psidcc === 'string' && body.secure_1psidcc.trim()) {
+          parts.push(`__Secure-1PSIDCC=${body.secure_1psidcc.trim()}`);
+        }
+        if (parts.length > 0) {
+          const assembled = parts.join('; ');
+          body.raw = assembled;
+          body.cookie = assembled;
+        }
+      } else if (typeof body.raw !== 'string' || !body.raw.trim()) {
+        body.raw = existingRaw;
+      }
       const res = await adminFetch<Record<string, unknown>>('POST', '/api/accounts', body);
       return formatAdminResponse(res);
     },

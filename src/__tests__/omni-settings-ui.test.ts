@@ -314,7 +314,11 @@ describe('Omni System native Settings UI', () => {
       Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label)!;
     accBtn('Login via Browser').click();
     await flushMicrotasks(8);
-    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', {});
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { new_account: true });
+
+    accBtn('Re-login').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { account_id: 'acc-1' });
 
     accBtn('Verify All').click();
     await flushMicrotasks(8);
@@ -350,7 +354,11 @@ describe('Omni System native Settings UI', () => {
     await flushMicrotasks(8);
     expect(invoke).toHaveBeenCalledWith(
       'omni:accounts-add-cookie',
-      expect.objectContaining({ secure_1psid: 'psid-test-value' }),
+      expect.objectContaining({
+        secure_1psid: 'psid-test-value',
+        raw: '__Secure-1PSID=psid-test-value',
+        cookie: '__Secure-1PSID=psid-test-value',
+      }),
     );
 
     accBtn('Delete').click();
