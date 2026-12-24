@@ -173,13 +173,19 @@ npm run lint
 
 ### Deploy &amp; Bundle Into Antigravity Desktop (Windows)
 
-Close Antigravity Desktop completely, then run:
+Close Antigravity Desktop completely, download the prebuilt `omniswarm.exe` from [GitHub Releases](https://github.com/iqsanazhr/agy-omni/releases/latest), then run:
 
 ```powershell
-# Patch Antigravity Desktop + bundle omniswarm.exe into resources/bin/
+# 1. Download prebuilt omniswarm.exe (Windows x64) from GitHub Releases
+Invoke-WebRequest "https://github.com/iqsanazhr/agy-omni/releases/latest/download/omniswarm.exe" -OutFile ".\omniswarm.exe"
+
+# (Optional) Verify SHA-256 checksum against SHA256SUMS.txt
+Get-FileHash .\omniswarm.exe -Algorithm SHA256
+
+# 2. Patch Antigravity Desktop + bundle omniswarm.exe into resources/bin/
 node scripts/deploy.mjs `
   --patch-language-server `
-  --omni-bin "C:\path\to\omniswarm.exe" `
+  --omni-bin ".\omniswarm.exe" `
   --resources "C:\Apps\Antigravity-AddModel\resources"
 ```
 
