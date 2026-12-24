@@ -1,0 +1,151 @@
+{
+  "models": [
+    {
+      "name": "models/omniswarm-gemini-auto",
+      "displayName": "OmniSwarm Auto",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-auto",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-helium-low",
+      "displayName": "OmniSwarm Helium (Low)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-helium-low",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-helium",
+        "displayName": "OmniSwarm Helium",
+        "effort": "low"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-helium-medium",
+      "displayName": "OmniSwarm Helium (Medium)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-helium-medium",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-helium",
+        "displayName": "OmniSwarm Helium",
+        "effort": "medium"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-helium-high",
+      "displayName": "OmniSwarm Helium (High)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-helium-high",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-helium",
+        "displayName": "OmniSwarm Helium",
+        "effort": "high"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-4-neon-low",
+      "displayName": "OmniSwarm Neon (Low)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-4-neon-low",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-neon",
+        "displayName": "OmniSwarm Neon",
+        "effort": "low"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-4-neon-medium",
+      "displayName": "OmniSwarm Neon (Medium)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-4-neon-medium",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-neon",
+        "displayName": "OmniSwarm Neon",
+        "effort": "medium"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-gemini-4-neon-high",
+      "displayName": "OmniSwarm Neon (High)",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-4-neon-high",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "effortGroup": {
+        "id": "omniswarm-neon",
+        "displayName": "OmniSwarm Neon",
+        "effort": "high"
+      },
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-helium-task",
+      "displayName": "OmniSwarm Helium Task",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-helium-task",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "enabled": true
+    },
+    {
+      "name": "models/omniswarm-neon-task",
+      "displayName": "OmniSwarm Neon Task",
+      "provider": "openai",
+      "apiFormat": "openai",
+      "apiUrl": "http://127.0.0.1:8081/v1",
+      "apiKey": "YOUR_OMNISWARM_API_KEY",
+      "externalModelName": "gemini-4-neon-task",
+      "contextWindow": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsImages": true,
+      "enabled": true
+    }
+  ]
+}

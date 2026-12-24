@@ -1,0 +1,496 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { runInNewContext } from 'node:vm';
+import ts from 'typescript';
+
+const preloadCode = ts.transpileModule(readFileSync(path.resolve('src/customPreload.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText;
+
+type InvokeHandler = (channel: string, ...args: unknown[]) => unknown;
+
+async function flushMicrotasks(ticks = 6): Promise<void> {
+  for (let i = 0; i < ticks; i += 1) {
+    await Promise.resolve();
+  }
+}
+
+function defaultInvokeHandler(channel: string, payload?: Record<string, unknown>): unknown {
+  switch (channel) {
+    case 'storage:get-custom-models':
+      return [];
+    case 'storage:get-provider-presets':
+      return [];
+    case 'storage:get-omniswarm-quota':
+    case 'omni:quota-get':
+      return {
+        ok: true,
+        synced_at: Math.floor(Date.now() / 1000),
+        accounts: [
+          {
+            id: 'acc-1',
+            label: 'Primary Pro',
+            tier: 'Pro',
+            realtime_quota: {
+              subscription_tier: 'Pro',
+              five_hourly_pct: 25,
+              weekly_pct: 10,
+              five_hourly_remaining: '75%',
+              weekly_remaining: '90%',
+              synced_at: Math.floor(Date.now() / 1000),
+            },
+          },
+        ],
+      };
+    case 'omni:engine-status':
+      return {
+        status: 'running',
+        version: '0.9.5',
+        dataDir: 'C:\\Users\\dev\\.omniswarm',
+        gatewayPort: 8765,
+        adminPort: 8766,
+        mcpPort: 8767,
+        active_transport: 'http2-curl-impersonate',
+      };
+    case 'omni:gateway-status':
+      return {
+        ok: true,
+        gateway_port: 8765,
+        active_transport: 'http2-curl-impersonate',
+        accounts_in_pool: 2,
+        routing_strategy: 'round_robin',
+      };
+    case 'omni:engine-restart':
+      return { ok: true, status: 'running' };
+    case 'omni:engine-doctor':
+      return {
+        ok: true,
+        checks: [
+          { name: 'Loopback Gateway', ok: true, message: 'Listening on 127.0.0.1:8765' },
+          { name: 'Admin API', ok: true, message: 'Authorized' },
+        ],
+      };
+    case 'omni:models-sync':
+      return { ok: true, count: 4 };
+    case 'omni:accounts-list':
+      return {
+        ok: true,
+        accounts: [
+          {
+            id: 'acc-1',
+            label: 'Primary Pro',
+            email: 'pro@example.com',
+            tier: 'Pro',
+            status: 'active',
+            enabled: true,
+            max_concurrency: 3,
+            cooldown_remaining_secs: 45,
+          },
+        ],
+      };
+    case 'omni:accounts-login':
+    case 'omni:accounts-add-cookie':
+    case 'omni:accounts-patch':
+    case 'omni:accounts-sync':
+    case 'omni:accounts-verify-all':
+    case 'omni:accounts-clear-cooldown':
+    case 'omni:accounts-delete':
+      return { ok: true, received: payload };
+    case 'omni:providers-list':
+      return {
+        ok: true,
+        providers: [
+          {
+            id: 'prov-1',
+            name: 'OpenRouter',
+            base_url: 'https://openrouter.ai/api/v1',
+            api_key_masked: 'env:OPENROUTER_API_KEY',
+            wire_api: 'openai',
+            enabled: true,
+            models: ['deepseek/deepseek-r1'],
+          },
+        ],
+      };
+    case 'omni:providers-scan':
+      return {
+        ok: true,
+        models: [{ id: 'anthropic/claude-sonnet-4' }, { id: 'openai/gpt-5' }],
+      };
+    case 'omni:providers-upsert':
+    case 'omni:providers-delete':
+      return { ok: true };
+    case 'omni:routing-get':
+      return {
+        ok: true,
+        subagentTypeMap: { '*': 'models/omniswarm-helium-task', browser: 'inherit' },
+        subagentTierMap: { flash: 'models/omniswarm-helium-task' },
+        nativeOverflowModel: 'models/omniswarm-helium-task',
+        omniHybridCursor: true,
+        routing_strategy: 'least_used',
+      };
+    case 'omni:routing-save':
+      return { ok: true };
+    case 'omni:security-status':
+      return {
+        ok: true,
+        ports: { gateway: 8765, admin: 8766, mcp: 8767 },
+        tokens: { gateway: 'omni_gw_••••1234', admin: 'omni_ad_••••5678', mcp: 'omni_mc_••••9999' },
+        mcp_hardening: { exposure_mode: 'loopback_only' },
+      };
+    case 'omni:security-copy-token':
+    case 'omni:security-rotate-mcp-token':
+      return { ok: true };
+    default:
+      return { ok: true };
+  }
+}
+
+function mountPreloadWithDom(html: string, customInvoke?: InvokeHandler) {
+  document.head.innerHTML = '';
+  document.body.innerHTML = html;
+  const invoke = vi.fn(async (channel: string, ...args: unknown[]) => {
+    if (customInvoke) return customInvoke(channel, ...args);
+    return defaultInvokeHandler(channel, args[0] as Record<string, unknown> | undefined);
+  });
+  runInNewContext(preloadCode, {
+    exports: {},
+    require: (id: string) => {
+      if (id !== 'electron') throw new Error(`Unexpected preload dependency: ${id}`);
+      return {
+        contextBridge: { exposeInMainWorld: vi.fn() },
+        ipcRenderer: { invoke },
+        webFrame: {},
+      };
+    },
+    window,
+    document,
+    location: window.location,
+    HTMLElement: window.HTMLElement,
+    HTMLButtonElement: window.HTMLButtonElement,
+    HTMLInputElement: window.HTMLInputElement,
+    HTMLSelectElement: window.HTMLSelectElement,
+    HTMLTextAreaElement: window.HTMLTextAreaElement,
+    MutationObserver: window.MutationObserver,
+    Event: window.Event,
+    CustomEvent: window.CustomEvent,
+    Node: window.Node,
+    SVGElement: window.SVGElement,
+    setTimeout,
+    clearTimeout,
+    setInterval: vi.fn(() => 1),
+    clearInterval: vi.fn(),
+    XMLHttpRequest: window.XMLHttpRequest,
+    URL,
+    Request: globalThis.Request,
+    Response: globalThis.Response,
+    console,
+  });
+  return { invoke };
+}
+
+const SETTINGS_MODAL_WITH_SIDEBAR = `
+  <div role="dialog" aria-label="Settings" aria-modal="true">
+    <div class="settings-layout">
+      <nav aria-label="Settings navigation">
+        <button type="button" id="nav-general">General</button>
+        <button type="button" id="nav-models">Models</button>
+        <button type="button" id="nav-usage">Usage</button>
+      </nav>
+      <main id="settings-content-pane">
+        <section id="native-models-pane">
+          <h2>Models</h2>
+          <p>Native models settings</p>
+        </section>
+      </main>
+    </div>
+  </div>
+`;
+
+afterEach(() => {
+  document.head.innerHTML = '';
+  document.body.innerHTML = '';
+});
+
+describe('Omni System native Settings UI', () => {
+  it('injects native Omni System sidebar item, switches view cleanly, and obeys CSS motion guardrails', async () => {
+    const { invoke } = mountPreloadWithDom(SETTINGS_MODAL_WITH_SIDEBAR);
+    await flushMicrotasks();
+
+    const navBtn = document.getElementById('agy-omni-nav-item') as HTMLButtonElement | null;
+    const panel = document.getElementById('agy-omni-system-panel');
+    const nativePane = document.getElementById('native-models-pane') as HTMLElement | null;
+    const customModels = document.getElementById('agy-custom-models-section');
+
+    expect(navBtn).not.toBeNull();
+    expect(navBtn?.textContent).toContain('Omni System');
+    expect(panel).not.toBeNull();
+    expect(panel?.hidden).toBe(true);
+    // Existing Custom Models section remains intact (zero regressions)
+    expect(customModels).not.toBeNull();
+
+    // Verify CSS rules: no transition: all, no scale(0), respects prefers-reduced-motion
+    const styleText = document.getElementById('agy-manager-style')?.textContent || '';
+    expect(styleText).not.toMatch(/transition\s*:\s*all/i);
+    expect(styleText).not.toMatch(/scale\(\s*0\s*\)/i);
+    expect(styleText).toMatch(/prefers-reduced-motion\s*:\s*reduce/i);
+
+    // Open Omni System tab
+    navBtn!.click();
+    await flushMicrotasks(10);
+
+    expect(panel?.hidden).toBe(false);
+    expect(nativePane?.hidden).toBe(true);
+    expect(panel?.querySelector('iframe')).toBeNull();
+    expect(invoke).toHaveBeenCalledWith('omni:engine-status');
+    expect(invoke).toHaveBeenCalledWith('omni:gateway-status');
+    expect(invoke).toHaveBeenCalledWith('omni:quota-get', { refresh: false });
+    expect(panel?.textContent).toContain('Running');
+    expect(panel?.textContent).toContain('0.9.5');
+    expect(panel?.textContent).toContain('http2-curl-impersonate');
+    expect(panel?.textContent).toContain('Five Hour Limit Remaining');
+    expect(panel?.textContent).toContain('Weekly Limit Remaining');
+
+    // Trigger Restart Engine, Run Doctor, and Refresh Quota
+    const buttons = Array.from(panel!.querySelectorAll<HTMLButtonElement>('button'));
+    buttons.find((b) => b.textContent === 'Restart Engine')!.click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:engine-restart');
+
+    Array.from(panel!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Run Doctor')!
+      .click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:engine-doctor');
+    expect(panel?.textContent).toContain('Loopback Gateway');
+
+    Array.from(panel!.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent === 'Refresh Quota')!
+      .click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:quota-get', { refresh: true });
+
+    // Clicking another sidebar item restores native content and hides Omni System
+    (document.getElementById('nav-general') as HTMLButtonElement).click();
+    expect(panel?.hidden).toBe(true);
+    expect(nativePane?.hidden).toBe(false);
+  });
+
+  it('falls back gracefully inside Settings content when sidebar nav is absent', async () => {
+    const { invoke } = mountPreloadWithDom(`
+      <div role="dialog" aria-label="Settings" aria-modal="true">
+        <section>
+          <h2>Models</h2>
+          <p>No sidebar nav here</p>
+        </section>
+      </div>
+    `);
+    await flushMicrotasks(10);
+
+    const panel = document.getElementById('agy-omni-system-panel');
+    expect(panel).not.toBeNull();
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.classList.contains('agy-omni-panel-fallback')).toBe(true);
+    expect(invoke).toHaveBeenCalledWith('omni:engine-status');
+  });
+
+  it('switches across Gemini Accounts, Custom Providers, Routing & Subagents, and Gateway & Security sub-tabs', async () => {
+    const { invoke } = mountPreloadWithDom(SETTINGS_MODAL_WITH_SIDEBAR);
+    await flushMicrotasks();
+
+    (document.getElementById('agy-omni-nav-item') as HTMLButtonElement).click();
+    await flushMicrotasks(8);
+    const panel = document.getElementById('agy-omni-system-panel')!;
+
+    // 2. Gemini Accounts
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="accounts"]')!.click();
+    await flushMicrotasks(10);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-list');
+    expect(panel.textContent).toContain('Primary Pro');
+    expect(panel.textContent).toContain('Cooldown 45s');
+
+    const accBtn = (label: string) =>
+      Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label)!;
+    accBtn('Login via Browser').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', {});
+
+    accBtn('Verify All').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-verify-all');
+
+    accBtn('Disable').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-patch', { id: 'acc-1', enabled: false });
+
+    const concInput = panel.querySelector<HTMLInputElement>('input[type="number"]')!;
+    concInput.value = '5';
+    concInput.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushMicrotasks(6);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-patch', { id: 'acc-1', max_concurrency: 5 });
+
+    accBtn('Sync').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-sync', { id: 'acc-1' });
+
+    accBtn('Clear Cooldown').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-clear-cooldown', { id: 'acc-1' });
+
+    // Add Cookie modal
+    accBtn('Add Cookie').click();
+    await flushMicrotasks(4);
+    const psid = document.getElementById('agy-omni-cookie-1psid') as HTMLInputElement;
+    psid.value = 'psid-test-value';
+    const addCookieSubmit = Array.from(document.querySelectorAll<HTMLButtonElement>('#agy-modal-overlay button')).find(
+      (b) => b.textContent === 'Add Account',
+    )!;
+    addCookieSubmit.click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:accounts-add-cookie',
+      expect.objectContaining({ secure_1psid: 'psid-test-value' }),
+    );
+
+    accBtn('Delete').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-delete', { id: 'acc-1' });
+
+    // 3. Custom Providers (BYOK)
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="providers"]')!.click();
+    await flushMicrotasks(10);
+    expect(invoke).toHaveBeenCalledWith('omni:providers-list');
+    expect(panel.textContent).toContain('OpenRouter');
+
+    accBtn('Add Provider').click();
+    await flushMicrotasks(4);
+    (document.getElementById('agy-omni-prov-name') as HTMLInputElement).value = 'DeepSeek';
+    (document.getElementById('agy-omni-prov-url') as HTMLInputElement).value = 'https://api.deepseek.com/v1';
+    (document.getElementById('agy-omni-prov-key') as HTMLInputElement).value = 'env:DEEPSEEK_API_KEY';
+    accBtn('Scan Models from API Key').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:providers-scan',
+      expect.objectContaining({ base_url: 'https://api.deepseek.com/v1', api_key: 'env:DEEPSEEK_API_KEY' }),
+    );
+    expect(panel.textContent).toContain('anthropic/claude-sonnet-4');
+
+    accBtn('Save Provider').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:providers-upsert',
+      expect.objectContaining({
+        name: 'DeepSeek',
+        base_url: 'https://api.deepseek.com/v1',
+        api_key: 'env:DEEPSEEK_API_KEY',
+        models: ['anthropic/claude-sonnet-4', 'openai/gpt-5'],
+      }),
+    );
+
+    accBtn('Delete').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:providers-delete', { id: 'prov-1' });
+
+    // 4. Routing & Subagents
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="routing"]')!.click();
+    await flushMicrotasks(10);
+    expect(invoke).toHaveBeenCalledWith('omni:routing-get');
+    expect((document.getElementById('agy-omni-hybrid-cursor') as HTMLInputElement).checked).toBe(true);
+    (document.getElementById('agy-omni-hybrid-cursor') as HTMLInputElement).checked = false;
+    accBtn('Save Routing').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:routing-save',
+      expect.objectContaining({
+        subagentTypeMap: { '*': 'models/omniswarm-helium-task', browser: 'inherit' },
+        subagentTierMap: { flash: 'models/omniswarm-helium-task' },
+        nativeOverflowModel: 'models/omniswarm-helium-task',
+        omniHybridCursor: false,
+        routing_strategy: 'least_used',
+      }),
+    );
+
+    // 5. Gateway & Security
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="security"]')!.click();
+    await flushMicrotasks(10);
+    expect(invoke).toHaveBeenCalledWith('omni:security-status');
+    expect(panel.textContent).toContain('127.0.0.1:8765');
+    expect(panel.textContent).toContain('Google ToS Risk & Mitigation Notice');
+
+    accBtn('Copy').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:security-copy-token', { kind: 'gateway' });
+
+    accBtn('Rotate MCP Token').click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith('omni:security-rotate-mcp-token', {});
+  });
+
+  it('integrates cleanly with native Antigravity 2.43 settings-sidebar and settings-main-scroller without auto-opening', async () => {
+    mountPreloadWithDom(`
+      <div role="dialog" aria-modal="true" class="agy-dialog settings-modal-container">
+        <div class="flex h-full w-full">
+          <div class="h-full w-full flex flex-col bg-sidebar" data-testid="settings-sidebar">
+            <div class="flex-1 flex flex-col gap-1 pb-3 overflow-y-auto pt-3">
+              <div class="px-4 pt-1 pb-0.5"><h2>General</h2></div>
+              <div class="flex flex-col gap-0.5">
+                <div class="relative group/nav-item mx-2">
+                  <button type="button" data-testid="settings-nav-item-General" aria-current="page" class="bg-sidebar-secondary"><span>General</span></button>
+                </div>
+                <div class="relative group/nav-item mx-2">
+                  <button type="button" data-testid="settings-nav-item-Models"><span>Models</span></button>
+                </div>
+              </div>
+              <div class="flex-1"></div>
+              <div class="relative group/nav-item mx-2">
+                <button type="button" data-testid="settings-nav-item-Provide Feedback"><span>Provide Feedback</span></button>
+              </div>
+            </div>
+          </div>
+          <div data-testid="settings-main-scroller" class="flex w-full h-full overflow-auto min-h-0">
+            <div class="grow w-full">
+              <div id="native-general-screen" style="display: block;"><h1>General Settings</h1></div>
+              <div id="native-models-screen" style="display: none;"><h1>Models</h1></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+    await flushMicrotasks(6);
+
+    const sidebar = document.querySelector('[data-testid="settings-sidebar"]')!;
+    const scrollerGrow = document.querySelector('[data-testid="settings-main-scroller"] > div.grow')!;
+    const navSection = sidebar.querySelector('#agy-omni-nav-section');
+    const navItem = sidebar.querySelector<HTMLButtonElement>('#agy-omni-nav-item');
+    const panel = scrollerGrow.querySelector<HTMLElement>('#agy-omni-system-panel');
+    const generalScreen = document.getElementById('native-general-screen')!;
+    const generalBtn = sidebar.querySelector<HTMLButtonElement>('[data-testid="settings-nav-item-General"]')!;
+
+    expect(navSection).toBeTruthy();
+    expect(navItem).toBeTruthy();
+    expect(panel).toBeTruthy();
+    // Must NOT auto-open on initial Settings open
+    expect(panel?.hidden).toBe(true);
+    expect(generalScreen.hidden).toBe(false);
+    expect(generalScreen.dataset.agyOmniHidden).toBeUndefined();
+
+    // Clicking Omni System switches right-hand pane exclusively to Omni System
+    navItem!.click();
+    await flushMicrotasks(8);
+    expect(panel?.hidden).toBe(false);
+    expect(navItem?.dataset.active).toBe('true');
+    expect(generalScreen.hidden).toBe(true);
+    expect(generalScreen.dataset.agyOmniHidden).toBe('1');
+    expect(generalBtn.dataset.agyOmniDimmed).toBe('1');
+
+    // Clicking a native sidebar button restores native screen and hides Omni System
+    generalBtn.click();
+    await flushMicrotasks(4);
+    expect(panel?.hidden).toBe(true);
+    expect(navItem?.dataset.active).toBe('false');
+    expect(generalScreen.hidden).toBe(false);
+    expect(generalScreen.dataset.agyOmniHidden).toBeUndefined();
+    expect(generalBtn.dataset.agyOmniDimmed).toBeUndefined();
+  });
+});

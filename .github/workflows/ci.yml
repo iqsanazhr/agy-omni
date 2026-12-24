@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runs in ci-macos.yml, see build-and-test.yml.
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      os: ${{ matrix.os }}

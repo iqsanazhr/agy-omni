@@ -1,0 +1,34 @@
+# Dependency directories
+node_modules/
+
+# Build output
+dist/
+
+# Environment & local secrets / credentials
+.env
+.env.*
+!.env.example
+*token*.txt
+cookies.json
+custom_models.json
+
+# Logs, backups & shortcuts
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.bak
+*.tmp
+*.lnk
+Dev.lnk
+
+# Prebuilt binaries (distribute via GitHub Releases instead of git history)
+*.exe
+prebuilt-bin/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Development artifacts
+scratch/

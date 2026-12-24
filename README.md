@@ -1,0 +1,240 @@
+<h1 align="center">
+  <img src="icon.png" alt="Antigravity Omni" width="104">
+  <br>
+  Antigravity Omni (<code>agy-omni</code>)
+</h1>
+
+<p align="center">
+  <a href="https://github.com/iqsanazhr/agy-omni"><img src="https://img.shields.io/badge/TypeScript-Electron_Runtime_Addon-3178C6?logo=typescript&logoColor=white" alt="TypeScript Electron Addon"></a>
+  <a href="https://github.com/iqsanazhr/omniswarm"><img src="https://img.shields.io/badge/Engine-Embedded_OmniSwarm_Sidecar-0EA5E9" alt="Embedded OmniSwarm Sidecar"></a>
+  <img src="https://img.shields.io/badge/IPC-23_omni:*_Channels-7C3AED" alt="23 omni IPC Channels">
+  <img src="https://img.shields.io/badge/Settings_UI-Native_5--Tab_Omni_System-10B981" alt="Native 5-Tab Omni System UI">
+  <img src="https://img.shields.io/badge/Routing-Hybrid_Cursor_%2B_Wildcard_Subagents-6366F1" alt="Hybrid Cursor and Wildcard Subagents">
+  <img src="https://img.shields.io/badge/Security-Loopback_127.0.0.1_Only-16A34A" alt="Loopback Only Security">
+  <img src="https://img.shields.io/badge/Tests-1900_Passing_(77_Suites)-0284C7" alt="1900 Tests Passing">
+</p>
+
+<p align="center">
+  <b>All-in-One Embedded OmniSwarm Engine, Native 5-Tab <code>OMNI → Omni System</code> Settings UI, 23-Channel Loopback IPC Bridge, Encrypted Model Auto-Bootstrap, Hybrid Cursor Sessions (<code>x-omni-use-cursor: 1</code>), Wildcard Subagent Routing, &amp; Transactional Patcher — Directly Inside Antigravity Desktop Without Any Separate Intermediary App.</b>
+</p>
+
+---
+
+**Antigravity Omni (`agy-omni`)** fuses the **Antigravity Desktop Add-On** proxy/patcher with the Pure Rust **[OmniSwarm](https://github.com/iqsanazhr/omniswarm)** headless gateway engine into **one seamless desktop experience**. Instead of manually launching a separate `OmniSwarm.exe` window and hand-copying tokens into `custom_models.json`, Antigravity Omni runs two tightly integrated planes inside Antigravity Desktop itself:
+
+- **Plane 1 — Managed Embedded OmniSwarm Sidecar &amp; Encrypted Auto-Bootstrap (`omniSidecar.ts`, `omniBootstrap.ts`):** Automatically spawns `omniswarm.exe serve --no-swarm` strictly bound to `127.0.0.1`, reuses an already-healthy local OmniSwarm daemon if present, dynamically selects conflict-free loopback ports, cleanly terminates only the process it owns on shutdown, and idempotently upserts all **9 OmniSwarm models** (`Auto`, `Helium Low/Med/High`, `Neon Low/Med/High`, `Helium Task`, `Neon Task`) encrypted via `cryptoStore` without touching other user models or logging plaintext tokens.
+- **Plane 2 — Native `OMNI → Omni System` Settings UI &amp; 23-Channel IPC Bridge (`omniIpc.ts`, `customPreload.ts`, `proxy/`):** Embeds the full OmniSwarm System control plane straight into Antigravity Desktop's native Settings sidebar with **5 native-themed sub-tabs** (Light &amp; Dark mode parity, zero raw iframes, crisp CSS motion guardrails), backed by **23 `omni:*` IPC channels**, live `/v1/quota` monitoring, **Hybrid Cursor** delta routing (`x-omni-use-cursor: 1`), and **wildcard (`"*"`) subagent routing**.
+
+---
+
+## Verified Engineering Footprint &amp; Test Matrix
+
+Measured against the production TypeScript build (`npm run build`), full Vitest suite (`npm test`), and ESLint check (`npm run lint`) on **Windows 11 `x64`**:
+
+| Subsystem / Capability | Verified Result | Mechanism &amp; Notes |
+|---|---|---|
+| **Full Automated Test Suite** | **`1,900 passed` (`77 / 77` suites, `0` failed)** | Complete Vitest verification across proxy, translators, IPC, Settings UI, OAuth, and transactional deployment. |
+| **Omni Sidecar Lifecycle** | **`10 / 10` passing (`omni-sidecar.test.ts`)** | Headless spawn (`--no-swarm`), healthy-instance reuse, dynamic free-port allocation, safe child-only stop, missing-binary graceful fallback. |
+| **Encrypted Model Bootstrap** | **`3 / 3` passing (`omni-bootstrap.test.ts`)** | Idempotent upsert of 9 OmniSwarm models with `effortGroup` metadata, `cryptoStore` encryption, user-model preservation, zero plaintext token logs. |
+| **23-Channel `omni:*` IPC Bridge** | **`6 / 6` passing (`omni-ipc.test.ts`)** | Main-process handlers for Engine, Accounts, Quota, Custom Providers, Routing, and Masked Token Security + atomic JSON writes. |
+| **Native Settings UI (`Omni System`)** | **`4 / 4` passing (`omni-settings-ui.test.ts`)** | Sidebar injection (`OMNI → Omni System`), 5 sub-tabs, native theme parity, strict CSS motion guardrails (`prefers-reduced-motion`, no `transition: all`). |
+| **Transactional Binary Bundler** | **`12 / 12` passing (`deploy-omni-bin.test.ts`)** | Explicit `--omni-bin`, auto-detection, `--no-omni-bin`, cross-platform binary naming, SHA-256 backup/verify, rollback on swap failure, &amp; clean `--restore`. |
+| **Build &amp; Static Analysis** | **`0` TypeScript errors · `0` ESLint errors** | Clean `npx tsc` compilation and `npx eslint src/**/*.ts` verification. |
+
+---
+
+## Antigravity Omni vs. Separate External Gateway / Vanilla AGY
+
+| Engineering Dimension | Vanilla AGY / Separate External Gateway | **Antigravity Omni (`agy-omni`)** | Key Takeaway |
+|---|---|---|---|
+| **Startup &amp; Runtime UX** | Must manually launch `OmniSwarm.exe` first and keep a second desktop app open | **Managed Headless Sidecar** (`omniswarm.exe serve --no-swarm`) auto-started &amp; cleanly stopped with Antigravity | **One app launch** — zero intermediary window |
+| **Token &amp; Model Onboarding** | Manually copy `secret-token.txt` into `custom_models.json` for every model | **Idempotent `omniBootstrap.ts`** reads local token &amp; encrypts all 9 OmniSwarm models via `cryptoStore` automatically | **Zero manual API-key copy-paste** and zero plaintext secrets |
+| **System Control Plane** | Context-switch to a separate browser dashboard (`:8765`) with mismatched theme | **Native `OMNI → Omni System` in Settings** with 5 sub-tabs matching Antigravity's native Light/Dark design tokens | **100% native UI parity** without raw iframes |
+| **Port Conflict Handling** | Hardcoded `:8081` fails when another process holds the port | **Loopback-only (`127.0.0.1`)** health probe reuses live OmniSwarm or picks conflict-free ports dynamically | **Resilient startup** even alongside standalone daemons |
+| **Context Efficiency** | Re-sends full 30–100 KB conversation histories on every follow-up turn | **Hybrid Cursor Routing (`x-omni-use-cursor: 1`)** + `x-omni-session-id` configurable directly in Settings | **Lower latency &amp; lower quota burn** on long threads |
+| **Subagent Routing** | Manual per-subagent configuration or fixed default model | **Wildcard `"*"` Subagent Routing** (e.g. `"*" → models/omniswarm-helium-task`) + app-folder `addon_settings.json` fallback | **Stable, fast subagents** (`browser`, `research`, `self`, custom) out of the box |
+| **Patch &amp; Rollback Safety** | Destructive file overwrites with manual recovery | **Transactional `scripts/deploy.mjs`** with external restore point, integrity checks, `--omni-bin` bundling, &amp; atomic `--restore` | **Reversible, verifiable patching** on Windows/macOS/Linux |
+
+---
+
+## Native Settings UI (`OMNI → Omni System` — 5 Sub-Tabs)
+
+Injected directly into Antigravity Desktop's native Settings sidebar under **OMNI → Omni System** (`src/customPreload.ts` + `src/omniIpc.ts`), inheriting Antigravity's native surface colors, borders, typography, and motion tokens:
+
+| Sub-Tab | Controls &amp; Capabilities | Backed `omni:*` IPC Channels |
+|---|---|---|
+| **1. Overview &amp; Engine** | Live sidecar status (`running` / `reused` / `stopped` / `error`), PID, version, data directory, one-click **Restart Engine**, live **Doctor Diagnostics**, and model catalog re-sync. | `omni:engine-status`, `omni:engine-restart`, `omni:engine-doctor`, `omni:models-sync` |
+| **2. Gemini Accounts** | View &amp; manage multi-account pool (`Pro` / `Plus` / `Free`), launch interactive browser login, import cookies, toggle/patch/delete accounts, clear cooldowns, verify all sessions, and inspect live 5h/weekly quotas (`/v1/quota`). | `omni:accounts-list`, `omni:accounts-login`, `omni:accounts-add-cookie`, `omni:accounts-patch`, `omni:accounts-delete`, `omni:accounts-clear-cooldown`, `omni:accounts-verify-all`, `omni:accounts-sync`, `omni:quota-get` |
+| **3. Custom Providers** | Full **BYOK OpenAI-Compatible Provider Router**: list, upsert, and delete external providers (`env:VAR_NAME` supported), and run live **Scan Models from API Key** discovery. | `omni:providers-list`, `omni:providers-scan`, `omni:providers-upsert`, `omni:providers-delete` |
+| **4. Routing &amp; Subagents** | Configure wildcard `"*"` and per-type subagent routing (`browser`, `research`, `self`), tier maps, thinking/effort levels, and **Hybrid Cursor (`x-omni-use-cursor: 1`)** toggle saved atomically to `addon_settings.json`. | `omni:routing-get`, `omni:routing-save` |
+| **5. Gateway &amp; Security** | Inspect loopback gateway/admin/MCP ports (`127.0.0.1`), view masked tokens, copy tokens via main-process clipboard without exposing plaintext to renderer logs, rotate MCP token, and review Google ToS safeguards. | `omni:gateway-status`, `omni:security-status`, `omni:security-copy-token`, `omni:security-rotate-mcp-token` |
+
+---
+
+## Deep-Dive Engineering Layers
+
+### 1. Managed Headless Sidecar (`src/omniSidecar.ts`)
+- **Zero-Extension Loopback Architecture:** Spawns `omniswarm.exe serve --no-swarm` bound strictly to `127.0.0.1` (`DEFAULT_OMNI_GATEWAY_PORT = 8081`, `DEFAULT_OMNI_MCP_PORT = 8767`, `DEFAULT_OMNI_ADMIN_PORT = 8768`).
+- **Smart Reuse &amp; Dynamic Port Allocation:** Checks if a healthy OmniSwarm instance is already running (`status: 'reused'`); if another unrelated process occupies a default port, allocates a free loopback port cleanly.
+- **Ownership-Safe Teardown:** Tracks `managed: boolean` and stops only the child process it spawned on app quit, leaving externally launched daemons untouched.
+- **Binary Discovery Order:** Explicit `--omni-bin` / `options.binaryPath` → `OMNISWARM_BIN` env var → `<resourcesPath>/bin/omniswarm(.exe)` → local data dir fallback.
+
+### 2. Encrypted Model Auto-Bootstrap (`src/omniBootstrap.ts`)
+- Upserts all **9 OmniSwarm model entries** (`omniswarm-gemini-auto`, `omniswarm-gemini-helium-{low,medium,high}`, `omniswarm-gemini-4-neon-{low,medium,high}`, `omniswarm-helium-task`, `omniswarm-neon-task`) with native `effortGroup` selectors and fallback chains.
+- Encrypts the loopback gateway secret via `cryptoStore` (`ModelStore`), preserves user-added non-OmniSwarm models and enabled flags, and masks tokens (`maskOmniToken`) in every log line.
+
+### 3. 23-Channel Main-Process IPC Bridge (`src/omniIpc.ts`)
+- Exposes a strongly typed, error-normalized bridge across all **23 `omni:*` channels** between renderer Settings UI and OmniSwarm's local Admin/Gateway HTTP endpoints.
+- Performs atomic temp-file-and-rename JSON persistence (`atomicWriteJson`) for `addon_settings.json` and keeps clipboard token copying strictly in the Electron main process.
+
+### 4. Hybrid Cursor &amp; Wildcard Subagent Proxy (`src/proxy/customRequest.ts`, `src/proxy/subagentRouting.ts`, `src/addonSettings.ts`)
+- **Hybrid Cursor Sessions:** Sends `x-omni-session-id` and (when enabled) `x-omni-use-cursor: 1` so OmniSwarm reuses upstream conversation cursors rather than re-uploading full prompt history.
+- **Wildcard `"*"` Subagent Routing:** Exact subagent type matches take precedence, falling back to `subagentTypeMap["*"]` (recommended: `models/omniswarm-helium-task`), while explicit custom model selections remain unaffected.
+- **Shared App-Folder Fallback:** If `%USERPROFILE%\.gemini\antigravity\addon_settings.json` is absent, `loadAddonSettings()` automatically reads `addon_settings.json` beside `Antigravity.exe`.
+
+### 5. Transactional Patcher &amp; Binary Bundler (`scripts/deploy.mjs`)
+- Patches Antigravity Desktop's `app.asar` and optional language server with external restore points and SHA-256 verification.
+- Bundles `omniswarm.exe` into `resources/bin/` via `--omni-bin <path>` (or auto-detection), backs up any pre-existing binary, rolls back atomically on failure, and removes/restores cleanly on `--restore`.
+
+---
+
+## System Architecture &amp; Module Map
+
+```mermaid
+flowchart TB
+    UI["Antigravity Desktop Settings UI<br/>Native Sidebar: OMNI -> Omni System (5 Sub-Tabs)"] -->|"23 omni:* IPC Channels"| IPC["Electron Main Process (src/omniIpc.ts)<br/>Auth-Masked Bridge + Atomic addon_settings.json"]
+    BOOT["src/omniBootstrap.ts<br/>Encrypted ModelStore Auto-Sync (9 Models)"] --> STORE["custom_models.json + cryptoStore"]
+    IPC --> SIDECAR["src/omniSidecar.ts<br/>Managed Headless Sidecar Lifecycle (127.0.0.1)"]
+    PROXY["Local Proxy (src/proxy.ts)<br/>Hybrid Cursor (x-omni-use-cursor: 1) + Wildcard Subagents"] -->|"HTTP/SSE (:8081)"| ENGINE
+    IPC -->|"Admin HTTP (:8768) + Quota (:8081)"| ENGINE["Embedded omniswarm.exe (--no-swarm)<br/>Pure Rust WebChannel v9 + NativeBrowserEngine + Custom Providers"]
+    SIDECAR -.->|"spawn / health / clean stop"| ENGINE
+```
+
+### Runtime Startup &amp; Request Flow
+
+```mermaid
+sequenceDiagram
+    participant AGY as Antigravity Desktop (Main)
+    participant SC as omniSidecar.ts
+    participant BS as omniBootstrap.ts
+    participant OMNI as omniswarm.exe (--no-swarm)
+    participant PX as Local Proxy + Settings UI
+
+    AGY->>SC: startOmniSidecar() on app ready
+    SC->>OMNI: Probe 127.0.0.1:8768/8081 or spawn headless binary
+    OMNI-->>SC: Ready (status: running / reused)
+    AGY->>BS: syncOmniSwarmModels()
+    BS->>BS: Encrypt secret-token & upsert 9 OmniSwarm models
+    PX->>OMNI: Chat request (x-omni-session-id + x-omni-use-cursor: 1)
+    OMNI-->>PX: Streamed thinking + text + tool calls + /v1/quota
+    AGY->>SC: stopOmniSidecar() on app quit (managed child only)
+```
+
+| Layer | Key Files | Responsibility |
+|---|---|---|
+| **Embedded Engine Lifecycle** | `src/omniSidecar.ts` | Headless `omniswarm.exe --no-swarm` spawn/reuse/port-selection/stop and loopback Admin/Gateway HTTP client. |
+| **Model &amp; Secret Bootstrap** | `src/omniBootstrap.ts`, `src/modelStore.ts`, `src/cryptoStore.ts` | Idempotent encrypted upsert of all 9 OmniSwarm models with `effortGroup` metadata. |
+| **Main-Process IPC Bridge** | `src/omniIpc.ts`, `src/customIpc.ts`, `src/ipcHandlers.ts` | 23 `omni:*` channels covering Engine, Accounts, Quota, Custom Providers, Routing, and Masked Token Security. |
+| **Native Settings UI** | `src/customPreload.ts`, `src/desktop.ts`, `src/modelActions.ts` | Native `OMNI → Omni System` sidebar entry &amp; 5-tab UI synced to Antigravity theme tokens and motion rules. |
+| **Local Proxy &amp; Routing** | `src/proxy.ts`, `src/proxy/customRequest.ts`, `src/proxy/subagentRouting.ts`, `src/addonSettings.ts` | Hybrid Cursor headers (`x-omni-use-cursor: 1`), wildcard `"*"` subagent routing, and multi-protocol translators. |
+| **Transactional Deployer** | `scripts/deploy.mjs`, `templates/omniswarm/` | Patch/check/restore Antigravity resources, bundle `--omni-bin`, and provide secret-free configuration templates. |
+
+---
+
+## Complete Setup, Build, Test &amp; Deploy Guide
+
+### Prerequisites
+- **Node.js:** `22.12.0+`
+- **OS:** Windows 11 `x64` *(macOS &amp; Linux supported for patching/dev)*
+- **OmniSwarm Binary (`omniswarm.exe`):** Download from [GitHub Releases](https://github.com/iqsanazhr/agy-omni/releases) or compile from [iqsanazhr/omniswarm](https://github.com/iqsanazhr/omniswarm) (`cargo build --release --bin omniswarm`).
+
+> **Why is `omniswarm.exe` not committed inside git history?**  
+> To keep the repository lightweight and clean, the compiled ~11 MB binary is excluded via `.gitignore` and distributed via **GitHub Releases** (or built directly from [omniswarm](https://github.com/iqsanazhr/omniswarm)), then bundled into Antigravity at deploy time using `--omni-bin`.
+
+### Step-by-Step Build &amp; Verification
+
+```powershell
+# 1. Clone the repository
+git clone https://github.com/iqsanazhr/agy-omni.git
+Set-Location .\agy-omni
+
+# 2. Install dependencies
+npm install
+
+# 3. Compile TypeScript
+npm run build
+
+# 4. Run the full verification suite (77 suites / 1,900 tests)
+npm test
+
+# 5. Run ESLint static analysis
+npm run lint
+```
+
+### Deploy &amp; Bundle Into Antigravity Desktop (Windows)
+
+Close Antigravity Desktop completely, then run:
+
+```powershell
+# Patch Antigravity Desktop + bundle omniswarm.exe into resources/bin/
+node scripts/deploy.mjs `
+  --patch-language-server `
+  --omni-bin "C:\path\to\omniswarm.exe" `
+  --resources "C:\Apps\Antigravity-AddModel\resources"
+```
+
+Useful `scripts/deploy.mjs` flags:
+
+| Flag | Purpose |
+|---|---|
+| `--omni-bin <path>` | Explicitly bundles the given `omniswarm.exe` (or `omniswarm` on macOS/Linux) into `resources/bin/` with SHA-256 backup/rollback tracking. |
+| `--no-omni-bin` | Skips bundling the OmniSwarm binary (useful when managing the binary externally via `OMNISWARM_BIN`). |
+| `--patch-language-server` | Transactionally patches the language server endpoint alongside `app.asar`. |
+| `--check` | Verifies current patch and restore-point integrity without modifying files. |
+| `--restore` | Cleanly restores the original Antigravity installation and removes/restores the bundled OmniSwarm binary. |
+
+### Optional: Apply Ready-to-Use Subagent Defaults Template
+
+```powershell
+# Default all subagents ("*", browser, research, self) -> models/omniswarm-helium-task
+Copy-Item "templates\omniswarm\addon_settings.json" "$env:USERPROFILE\.gemini\antigravity\addon_settings.json"
+Copy-Item "templates\omniswarm\addon_settings.json" "C:\Apps\Antigravity-AddModel\addon_settings.json"
+```
+
+Then launch **Antigravity Desktop** and open **Settings → OMNI → Omni System** to manage Gemini accounts, live quotas, Custom Providers, and routing natively.
+
+---
+
+## npm Scripts &amp; Environment Variables
+
+### Key `npm` Scripts
+
+| Script | Command | Description |
+|---|---|---|
+| **Build** | `npm run build` | Compiles TypeScript (`src/` → `dist/`). |
+| **Test** | `npm test` | Executes all 77 Vitest test suites (`1,900` tests). |
+| **Lint** | `npm run lint` | Runs ESLint across `src/**/*.ts`. |
+| **Patch Check** | `npm run patch:check` | Verifies installed Antigravity patch integrity (`scripts/deploy.mjs --check`). |
+| **Patch Restore** | `npm run patch:restore` | Restores original Antigravity binaries and archive (`scripts/deploy.mjs --restore`). |
+| **Doctor** | `npm run doctor` | Diagnoses local Antigravity &amp; proxy installation health. |
+
+### Environment Variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OMNISWARM_BIN` | `<resources>/bin/omniswarm.exe` | Overrides the path to the embedded `omniswarm` binary. |
+| `OMNISWARM_DATA_DIR` | `%LOCALAPPDATA%\OmniSwarm` (or legacy `GeminiOmni`) | Overrides where OmniSwarm stores `config.json`, `omni.db`, `cdp-profiles/`, and local tokens. |
+| `ANTIGRAVITY_ADDON_STATE_DIR` | External per-user state dir | Overrides where transactional deploy backups and restore manifests are kept. |
+
+---
+
+## ⚠️ Google Terms of Service (ToS) Risks &amp; Risk Mitigation
+
+> **Disclaimer:** Antigravity Omni (`agy-omni`) is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Google**. When using the embedded OmniSwarm Gemini Web transport, requests interact with consumer `gemini.google.com` sessions rather than the official paid Gemini Developer API or Vertex AI.
+
+### Key Risks &amp; Recommended Safeguards
+1. **Use a Dedicated / Secondary Google Account:** Avoid binding your primary personal or business Google account to web-session automation.
+2. **Keep Concurrency Conservative &amp; Watch Live Quotas:** Monitor 5-hour/weekly limits directly inside **Settings → OMNI → Omni System → Gemini Accounts**, and let built-in cooldowns work instead of forcing rapid retries.
+3. **Enable Hybrid Cursor &amp; Lightweight Subagent Routing:** Turn on **Hybrid Cursor (`x-omni-use-cursor: 1`)** and route high-frequency subagents (`*`) to **Helium Task** (`models/omniswarm-helium-task`) to minimize traffic and quota burn.
+4. **Loopback-Only &amp; Zero Secret Leakage:** All embedded ports bind strictly to `127.0.0.1`, tokens are encrypted via `cryptoStore` and masked in UI/logs, and `.env*` / `*token*.txt` / `cookies.json` are ignored by `.gitignore`. Never bypass CAPTCHAs or share session cookies.
+5. **Use Official APIs for Production:** For commercial, team, or production workloads requiring SLA and full ToS compliance, configure **Settings → OMNI → Omni System → Custom Providers** with official APIs (**Google AI Studio / Vertex AI**, **OpenAI**, **Anthropic**, or **OpenRouter**).

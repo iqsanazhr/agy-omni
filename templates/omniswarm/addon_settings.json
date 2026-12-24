@@ -1,0 +1,15 @@
+{
+  "subagentTypeMap": {
+    "*": "models/omniswarm-helium-task",
+    "browser": "models/omniswarm-helium-task",
+    "research": "models/omniswarm-helium-task",
+    "self": "models/omniswarm-helium-task"
+  },
+  "subagentTierMap": {
+    "inherit": "models/omniswarm-helium-task",
+    "flash_lite": "models/omniswarm-helium-task",
+    "flash": "models/omniswarm-helium-task",
+    "pro": "models/omniswarm-helium-task"
+  },
+  "nativeOverflowModel": "models/omniswarm-helium-task"
+}
