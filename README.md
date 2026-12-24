@@ -143,6 +143,32 @@ sequenceDiagram
 
 ## Complete Step-by-Step Setup, Build &amp; Deploy Guide
 
+### 🤖 One-Prompt Setup for AI Coding Agents (Antigravity / Codex / Claude Code / Cursor)
+
+Prefer letting an AI agent set up **Antigravity Omni (`agy-omni`)** for you automatically? Copy and paste the prompt below into your coding agent:
+
+```text
+Install and deploy Antigravity Omni (https://github.com/iqsanazhr/agy-omni) on my machine safely by following these exact steps:
+
+1. Check prerequisites: verify Node.js >= 22.12.0 (`node -v`) and Git (`git --version`). Stop and tell me what to install if either is missing.
+2. Locate my Antigravity Desktop `resources` folder (check `%LOCALAPPDATA%\Programs\antigravity\resources` and `C:\Apps\Antigravity-AddModel\resources` on Windows, or ask me if installed elsewhere / on macOS or Linux).
+3. Clone `https://github.com/iqsanazhr/agy-omni.git` into a clean working folder, then run:
+   - `npm install`
+   - `npm run build`
+   - `npx vitest run src/__tests__/omni-sidecar.test.ts src/__tests__/omni-bootstrap.test.ts src/__tests__/omni-ipc.test.ts src/__tests__/omni-settings-ui.test.ts src/__tests__/deploy-omni-bin.test.ts`
+4. Obtain the headless `omniswarm` engine binary:
+   - On Windows x64: download `omniswarm.exe` and `SHA256SUMS.txt` from `https://github.com/iqsanazhr/agy-omni/releases/latest/download/omniswarm.exe` and `https://github.com/iqsanazhr/agy-omni/releases/latest/download/SHA256SUMS.txt`, and verify the SHA-256 hash matches exactly before continuing.
+   - On macOS/Linux (or if I ask to build from source): clone `https://github.com/iqsanazhr/omniswarm.git` and run `cargo build --release --bin omniswarm`.
+5. Run a non-destructive pre-check first:
+   `node scripts/deploy.mjs --check --resources "<ANTIGRAVITY_RESOURCES_PATH>"`
+6. Check if Antigravity Desktop is currently running. If it is running (or if you are running inside Antigravity), DO NOT force-kill it — pause and give me the exact deploy command to run after I close Antigravity, OR wait for me to confirm it is closed:
+   `node scripts/deploy.mjs --patch-language-server --omni-bin ".\omniswarm.exe" --resources "<ANTIGRAVITY_RESOURCES_PATH>"`
+7. Optionally ask me if I want to copy `templates/omniswarm/addon_settings.json` to `%USERPROFILE%\.gemini\antigravity\addon_settings.json` (wildcard `"*"` subagent routing -> `models/omniswarm-helium-task`) without overwriting existing custom settings silently.
+8. Security rules: never print, log, or commit any tokens, cookies, or API keys; keep all bindings strictly on `127.0.0.1`. Once deployed, summarize the installed paths and remind me to reopen Antigravity Desktop and sign in via Settings -> OMNI -> Omni System -> Gemini Accounts.
+```
+
+---
+
 ### Prerequisites
 - **OS:** Windows 11 `x64` *(macOS &amp; Linux also supported for patching &amp; development)*
 - **Node.js:** `22.12.0+` (`node -v`) and **Git** (`git --version`)
