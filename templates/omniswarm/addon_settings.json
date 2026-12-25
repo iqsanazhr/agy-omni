@@ -1,15 +1,16 @@
 {
+  "omniHybridCursor": true,
   "subagentTypeMap": {
-    "*": "models/omniswarm-helium-task",
-    "browser": "models/omniswarm-helium-task",
-    "research": "models/omniswarm-helium-task",
-    "self": "models/omniswarm-helium-task"
+    "*": "models/omniswarm-gemini-4-neon-medium",
+    "browser": "models/omniswarm-gemini-helium-medium",
+    "research": "models/omniswarm-gemini-4-neon-medium",
+    "self": "models/omniswarm-gemini-4-neon-medium"
   },
   "subagentTierMap": {
-    "inherit": "models/omniswarm-helium-task",
-    "flash_lite": "models/omniswarm-helium-task",
-    "flash": "models/omniswarm-helium-task",
-    "pro": "models/omniswarm-helium-task"
+    "inherit": "models/omniswarm-gemini-4-neon-medium",
+    "flash_lite": "models/omniswarm-gemini-helium-medium",
+    "flash": "models/omniswarm-gemini-helium-medium",
+    "pro": "models/omniswarm-gemini-4-neon-medium"
   },
-  "nativeOverflowModel": "models/omniswarm-helium-task"
+  "nativeOverflowModel": "models/omniswarm-gemini-4-neon-medium"
 }

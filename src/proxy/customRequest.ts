@@ -472,7 +472,12 @@ export async function runCustomModelRequest(
           const isLoopbackHttp =
             url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost');
           const omniGatewayPort = String(getOmniSidecarState().gatewayPort || DEFAULT_OMNI_GATEWAY_PORT);
-          if (isLoopbackHttp && (url.port === omniGatewayPort || url.port === String(DEFAULT_OMNI_GATEWAY_PORT))) {
+          const isOmniSwarmTarget =
+            isLoopbackHttp &&
+            (url.port === omniGatewayPort ||
+              url.port === String(DEFAULT_OMNI_GATEWAY_PORT) ||
+              /omniswarm/i.test(`${model.name || ''} ${model.displayName || ''} ${model.description || ''}`));
+          if (isOmniSwarmTarget) {
             const identity = originalBody.conversationId || originalBody.sessionId;
             if (typeof identity === 'string' && identity.trim() && !headers['x-omni-session-id']) {
               const scopeKey = `${identity.trim()}:${model.name}:${prepared.context.scope || 'root'}`;

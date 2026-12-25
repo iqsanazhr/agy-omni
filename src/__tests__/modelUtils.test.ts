@@ -115,6 +115,18 @@ describe('detectModelCapabilities', () => {
     ).toBe(true);
   });
 
+  it('detects thinking for OmniSwarm Gemini Neon/Helium custom provider models', () => {
+    for (const [name, ext] of [
+      ['models/omniswarm-gemini-4-neon-high', 'gemini-4-neon'],
+      ['models/omniswarm-gemini-helium-medium', 'gemini-helium'],
+      ['models/omniswarm-gemini-auto', 'gemini-auto'],
+    ]) {
+      const result = detectModelCapabilities({ name, externalModelName: ext, provider: 'custom' });
+      expect(result.isThinking).toBe(true);
+      expect(result.maxOutputTokens).toBe(32_768);
+    }
+  });
+
   it('detects anthropic models as claude regardless of name', () => {
     const result = detectModelCapabilities({ name: 'some-unknown-model', provider: 'anthropic' });
     expect(result.isClaude).toBe(true);

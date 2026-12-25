@@ -210,6 +210,10 @@ export async function syncOmniSwarmModels(
         ...(template.reasoningEffort ? { reasoningEffort: template.reasoningEffort } : {}),
         ...(template.effortGroup ? { effortGroup: { ...template.effortGroup } } : {}),
         enabled: true,
+        supportsThinking: true,
+        supportsVision: true,
+        contextWindow: 1_000_000,
+        maxOutputTokens: 65_536,
         timeout: 120000,
         maxRetries: 2,
         ...(template.fallbackModels ? { fallbackModels: [...template.fallbackModels] } : {}),
@@ -227,6 +231,10 @@ export async function syncOmniSwarmModels(
       existing.externalModelName !== template.externalModelName ||
       currentPlainKey !== secretToken ||
       !existing.encrypted ||
+      existing.supportsThinking === undefined ||
+      existing.supportsVision === undefined ||
+      existing.contextWindow === undefined ||
+      existing.maxOutputTokens === undefined ||
       (template.effortGroup !== undefined && !sameEffortGroup(existing.effortGroup, desiredEffortGroup));
 
     if (needsUpdate) {
@@ -243,6 +251,10 @@ export async function syncOmniSwarmModels(
         ...(template.reasoningEffort && !existing.reasoningEffort ? { reasoningEffort: template.reasoningEffort } : {}),
         ...(desiredEffortGroup ? { effortGroup: { ...desiredEffortGroup } } : {}),
         enabled: existing.enabled ?? true,
+        supportsThinking: existing.supportsThinking ?? true,
+        supportsVision: existing.supportsVision ?? true,
+        contextWindow: (existing.contextWindow as number | undefined) ?? 1_000_000,
+        maxOutputTokens: (existing.maxOutputTokens as number | undefined) ?? 65_536,
         timeout: (existing.timeout as number | undefined) ?? 120000,
         maxRetries: (existing.maxRetries as number | undefined) ?? 2,
         compactionReasoningEffort: (existing.compactionReasoningEffort as string | undefined) ?? template.compactionReasoningEffort,

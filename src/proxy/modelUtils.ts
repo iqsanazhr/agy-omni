@@ -103,7 +103,8 @@ export function nativeCatalogCapabilities(model: CustomModelConfig): ModelCapabi
 
 // ─── Detection ────────────────────────────────────────────────────────────
 
-const THINKING_PATTERN = /thinking|reasoning|reasoner|o1|o3|r1|opus-4|sonnet-4|claude-4|3-7|4-7|3\.7|4\.7/i;
+const THINKING_PATTERN =
+  /thinking|reasoning|reasoner|o1|o3|r1|opus-4|sonnet-4|claude-4|3-7|4-7|3\.7|4\.7|omniswarm|gemini-4-neon|gemini-helium|gemini-4-carbon/i;
 const DEEPSEEK_PATTERN = /deepseek/i;
 const CLAUDE_PATTERN = /claude|opus|sonnet/i;
 const CLAUDE_THINKING_PATTERN = /opus-4|sonnet-4|claude-4|claude-3-5|claude-3-7/i;
