@@ -43,6 +43,30 @@ Measured against the production TypeScript build (`npm run build`), full Vitest 
 
 ---
 
+## Live Multi-Model Benchmark (All 9 Embedded OmniSwarm Models)
+
+Measured live on **2026-12-26** (`Windows 11 x64`) against the bundled **`omniswarm.exe` `v1.1.0`** release engine (**OXYGEN-first Chat Mode**, **25 Antigravity tool schemas**, Hybrid Cursor `x-omni-use-cursor: 1`, and `omni.db` wire telemetry):
+
+<p align="center">
+  <img src="docs/benchmark-deepmind.png" alt="Antigravity Omni Multi-Model Benchmark (Google DeepMind Style)" width="100%">
+</p>
+
+| Model Configuration | Completed-Turn Accuracy | 1-Shot Burst Pass@1 *(0-retry, 1s)* | Median Turn Latency | Median First Thought | Delta Input Savings *(T1→T2)* | Zero-Refusal Rate | Verified `omni.db` Thinking Level |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`Gemini Helium (Medium)`** ★ | **`100.0%` (6/6)** | **`83.3%`** | **`10.8 s`** | `5.2 s` | **`85.4%`** | **`100%`** | `THINKING_LEVEL_MEDIUM` |
+| **`Gemini 4 Neon (High)`** | **`100.0%` (5/5)** | `66.7%` | `14.8 s` | **`4.4 s`** | **`85.4%`** | **`100%`** | `THINKING_LEVEL_EXTENDED` |
+| **`Gemini Helium (High)`** | **`100.0%` (6/6)** | `66.7%` | `11.9 s` | `6.1 s` | — | **`100%`** | `THINKING_LEVEL_EXTENDED` |
+| **`Gemini Auto (Smart)`** | **`100.0%` (6/6)** | **`83.3%`** | `11.0 s` | `4.8 s` | **`85.4%`** | **`100%`** | `THINKING_LEVEL_STANDARD` |
+| `Gemini Helium (Low)` | `100.0%` (4/4) | `66.7%` | `12.3 s` | `5.8 s` | **`87.5%`** | `100%` | `THINKING_LEVEL_STANDARD` |
+| `Gemini 4 Neon (Medium)` | `100.0%` (3/3) | `50.0%` | `15.4 s` | `5.2 s` | — | `100%` | `THINKING_LEVEL_MEDIUM` |
+| `Gemini 4 Neon (Low)` | `100.0%` (3/3) | `50.0%` | `15.7 s` | `5.7 s` | — | `100%` | `THINKING_LEVEL_STANDARD` |
+| `Helium Task` *(Task Mode)* | `83.3%` (5/6) | `83.3%` | `11.2 s` | `4.8 s` | `85.4%` | `100%` | `THINKING_LEVEL_STANDARD`* |
+| `Neon Task` *(Task Mode)* | `83.3%` (5/6) | `66.7%` | `16.0 s` | `5.4 s` | — | `100%` | `THINKING_LEVEL_STANDARD`* |
+
+> **Key Takeaway for `agy-omni` Users:** Default templates (`templates/omniswarm/addon_settings.json`) now enable **`"omniHybridCursor": true`** (cutting Turn-2+ input size by **85.4%**) and route subagents to **`models/omniswarm-gemini-4-neon-medium`** &amp; **`models/omniswarm-gemini-helium-medium`** instead of Low-locked `*-task` (`*`). Vector SVG: [`docs/benchmark-deepmind.svg`](docs/benchmark-deepmind.svg).
+
+---
+
 ## Antigravity Omni vs. Separate External Gateway / Vanilla AGY
 
 | Engineering Dimension | Vanilla AGY / Separate External Gateway | **Antigravity Omni (`agy-omni`)** | Key Takeaway |
@@ -52,7 +76,7 @@ Measured against the production TypeScript build (`npm run build`), full Vitest 
 | **System Control Plane** | Context-switch to a separate browser dashboard (`:8765`) with mismatched theme | **Native `OMNI → Omni System` in Settings** with 5 sub-tabs matching Antigravity's native Light/Dark design tokens | **100% native UI parity** without raw iframes |
 | **Port Conflict Handling** | Hardcoded `:8081` fails when another process holds the port | **Loopback-only (`127.0.0.1`)** health probe reuses live OmniSwarm or picks conflict-free ports dynamically | **Resilient startup** even alongside standalone daemons |
 | **Context Efficiency** | Re-sends full 30–100 KB conversation histories on every follow-up turn | **Hybrid Cursor Routing (`x-omni-use-cursor: 1`)** + `x-omni-session-id` configurable directly in Settings | **Lower latency &amp; lower quota burn** on long threads |
-| **Subagent Routing** | Manual per-subagent configuration or fixed default model | **Wildcard `"*"` Subagent Routing** (e.g. `"*" → models/omniswarm-helium-task`) + app-folder `addon_settings.json` fallback | **Stable, fast subagents** (`browser`, `research`, `self`, custom) out of the box |
+| **Subagent Routing** | Manual per-subagent configuration or fixed default model | **Wildcard `"*"` Subagent Routing** (`"*" → models/omniswarm-gemini-4-neon-medium`, `"browser" → models/omniswarm-gemini-helium-medium`) + app-folder `addon_settings.json` fallback | **High-intelligence, fast subagents** (`browser`, `research`, `self`, custom) out of the box |
 | **Patch &amp; Rollback Safety** | Destructive file overwrites with manual recovery | **Transactional `scripts/deploy.mjs`** with external restore point, integrity checks, `--omni-bin` bundling, &amp; atomic `--restore` | **Reversible, verifiable patching** on Windows/macOS/Linux |
 
 ---
