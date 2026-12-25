@@ -573,7 +573,10 @@ function bootCustomPreload(): void {
       .agy-omni-logo{display:inline-block;width:16px;height:16px;border-radius:4px;object-fit:contain;vertical-align:middle;flex-shrink:0;margin-right:6px}
       .agy-omni-quota-card{margin:16px 0;min-width:0}
       .agy-omni-quota-acc{margin-top:10px;border:1px solid var(--agy-border);border-radius:12px;background:var(--agy-card);overflow:hidden}
-      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border)}
+      .agy-omni-quota-acc-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:nowrap;padding:12px 16px;background:var(--agy-subtle);border-bottom:1px solid var(--agy-border);min-width:0}
+      .agy-omni-acc-name{font-size:13px;font-weight:600;color:var(--agy-fg-strong);min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .agy-omni-acc-head-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-width:0;margin:0 0 2px 0}
+      .agy-omni-tier-badge{flex-shrink:0}
       .agy-omni-limit-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 16px;border-top:1px solid var(--agy-border)}
       .agy-omni-limit-row:first-of-type{border-top:none}
       .agy-omni-limit-title{font-size:13px;font-weight:500;color:var(--agy-fg-strong)}
@@ -597,11 +600,11 @@ function bootCustomPreload(): void {
       .agy-omni-header-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .agy-omni-header-row h2{font-size:20px!important;font-weight:600!important;letter-spacing:-0.02em!important;line-height:1.3;color:var(--agy-fg-strong)}
       .agy-omni-header-row .agy-omni-logo{margin-right:0}
-      .agy-omni-subtabs{display:flex;gap:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:10px;background:var(--agy-subtle);border:1px solid var(--agy-border);margin:0 0 20px}
+      .agy-omni-subtabs{display:inline-flex;max-width:100%;gap:2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px;border-radius:9999px;background:var(--agy-subtle);border:1px solid var(--agy-border);margin:0 0 20px}
       .agy-omni-subtabs::-webkit-scrollbar{display:none}
-      .agy-omni-subtab{appearance:none;flex:1 0 auto;text-align:center;font:inherit;font-size:12px;font-weight:500;color:var(--agy-muted);background:transparent;border:1px solid transparent;border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap;transition:background-color 140ms cubic-bezier(0.23,1,0.32,1),border-color 140ms cubic-bezier(0.23,1,0.32,1),color 140ms cubic-bezier(0.23,1,0.32,1)}
-      .agy-omni-subtab:hover{color:var(--agy-fg-strong);background:var(--agy-btn-hover)}
-      .agy-omni-subtab[aria-selected="true"]{background:var(--agy-card);color:var(--agy-fg-strong);border-color:var(--agy-border);font-weight:600}
+      .agy-omni-subtab{appearance:none;flex:0 0 auto;text-align:center;font:inherit;font-size:12px;font-weight:500;color:var(--agy-muted);background:transparent;border:1px solid transparent;border-radius:9999px;padding:6px 14px;cursor:pointer;white-space:nowrap;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),box-shadow 150ms cubic-bezier(0.23,1,0.32,1)}
+      @media(hover:hover) and (pointer:fine){.agy-omni-subtab:hover{color:var(--agy-fg-strong)}}
+      .agy-omni-subtab[aria-selected="true"]{background:var(--agy-card);color:var(--agy-fg-strong);border-color:var(--agy-border);box-shadow:0 1px 2px rgba(0,0,0,0.06);font-weight:600}
       .agy-omni-tab-panel{opacity:1;transform:translateY(0);transition:opacity 150ms cubic-bezier(0.23,1,0.32,1),transform 150ms cubic-bezier(0.23,1,0.32,1)}
       .agy-omni-section-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
       .agy-omni-card{border:1px solid var(--agy-border);border-radius:12px;background:transparent;padding:16px;margin-bottom:16px;min-width:0}
@@ -1825,6 +1828,57 @@ function bootCustomPreload(): void {
     row.append(left, right);
     parent.append(row);
   }
+  function formatOmniAccountName(label?: string, email?: string, id?: string, maxLen = 28): { display: string; full: string } {
+    const full = String(label || email || id || 'Gemini Account').trim();
+    if (full.length <= maxLen) return { display: full, full };
+    const at = full.indexOf('@');
+    if (at > 0 && at < full.length - 1) {
+      const domain = full.slice(at);
+      const keepLocal = Math.max(4, maxLen - domain.length - 1);
+      if (keepLocal + 1 + domain.length <= maxLen) {
+        return { display: `${full.slice(0, keepLocal)}…${domain}`, full };
+      }
+    }
+    return { display: `${full.slice(0, Math.max(6, maxLen - 1)).trimEnd()}…`, full };
+  }
+  function normalizeOmniTier(
+    quotaTier?: string,
+    accountTier?: string,
+    fallbackLabel?: string,
+  ): 'Free' | 'Plus' | 'Pro' | 'Ultra' {
+    const matchExplicit = (value?: string): 'Free' | 'Plus' | 'Pro' | 'Ultra' | null => {
+      const s = String(value || '').trim().toLowerCase();
+      if (!s) return null;
+      if (s.includes('ultra') || s === 'ai_ultra') return 'Ultra';
+      if (s.includes('pro') || s === 'ai_pro' || s === 'advanced') return 'Pro';
+      if (s.includes('plus')) return 'Plus';
+      if (s.includes('free')) return 'Free';
+      return null;
+    };
+    const explicit = matchExplicit(quotaTier) || matchExplicit(accountTier);
+    if (explicit) return explicit;
+    const raw = String(quotaTier || accountTier || '').trim().toLowerCase();
+    if (raw === 'tier2' || raw === 'tier_2') return 'Ultra';
+    if (raw === 'tier1' || raw === 'tier_1') return matchExplicit(fallbackLabel) || 'Pro';
+    if (raw === 'tier0' || raw === 'tier_0' || raw === 'standard') return 'Free';
+    return matchExplicit(fallbackLabel) || 'Free';
+  }
+  function createOmniAccountNameEl(label?: string, email?: string, id?: string): HTMLElement {
+    const { display, full } = formatOmniAccountName(label, email, id);
+    const el = element('strong', 'agy-omni-acc-name', display);
+    if (display !== full) el.title = full;
+    return el;
+  }
+  function createOmniTierBadge(
+    quotaTier?: string,
+    accountTier?: string,
+    fallbackLabel?: string,
+  ): HTMLElement {
+    const label = normalizeOmniTier(quotaTier, accountTier, fallbackLabel);
+    const tone = label === 'Pro' || label === 'Ultra' ? 'ok' : label === 'Plus' ? 'accent' : 'neutral';
+    const cls = tone === 'neutral' ? 'agy-pool-badge agy-omni-tier-badge' : `agy-pool-badge agy-omni-badge-${tone} agy-omni-tier-badge`;
+    return element('span', cls, label);
+  }
   function populateOmniQuotaContainer(container: HTMLElement): void {
     const hasOmni = modelList.some(isOmniSwarmModel);
     container.hidden = !hasOmni;
@@ -1862,21 +1916,10 @@ function bootCustomPreload(): void {
       for (const acc of snap.accounts) {
         const card = element('div', 'agy-omni-quota-acc');
         const head = element('div', 'agy-omni-quota-acc-head');
-        const title = element('strong', '', acc.label || acc.id);
-        const badges = element('div');
-        badges.style.display = 'flex';
-        badges.style.gap = '6px';
-        badges.style.alignItems = 'center';
-        const tier = acc.realtime_quota?.subscription_tier || acc.tier;
-        if (tier) badges.append(element('span', 'agy-pool-badge', tier));
-        const accAge = formatSyncedAgo(acc.realtime_quota?.synced_at);
-        if (accAge) {
-          badges.append(element('span', 'agy-pool-badge', accAge));
-        }
-        if (acc.cooldown_remaining_secs && acc.cooldown_remaining_secs > 0) {
-          badges.append(element('span', 'agy-pool-badge agy-pool-disabled', `Cooldown ${acc.cooldown_remaining_secs}s`));
-        }
-        head.append(title, badges);
+        head.append(
+          createOmniAccountNameEl(acc.label, undefined, acc.id),
+          createOmniTierBadge(acc.realtime_quota?.subscription_tier, acc.tier, acc.label),
+        );
         card.append(head);
         const rq = acc.realtime_quota;
         const hasWk = typeof rq?.weekly_pct === 'number';
@@ -3713,19 +3756,6 @@ function bootCustomPreload(): void {
     const cls = tone === 'neutral' ? 'agy-pool-badge' : `agy-pool-badge agy-omni-badge-${tone}`;
     return element('span', cls, text);
   }
-  function engineStatusTone(status: string): 'ok' | 'warn' | 'err' | 'neutral' {
-    const s = status.toLowerCase();
-    if (s === 'running' || s === 'reused' || s === 'ready' || s === 'healthy') return 'ok';
-    if (s === 'starting' || s === 'restarting') return 'warn';
-    if (s === 'error' || s === 'stopped') return 'err';
-    return 'neutral';
-  }
-  function tierTone(tier: string): 'ok' | 'accent' | 'neutral' {
-    const t = tier.toLowerCase();
-    if (t.includes('pro') || t.includes('ultra')) return 'ok';
-    if (t.includes('plus')) return 'accent';
-    return 'neutral';
-  }
 
   async function renderOmniOverviewTab(body: HTMLElement, status: HTMLElement, version: number): Promise<void> {
     if (typeof document === 'undefined' || !document || !body.isConnected) return;
@@ -3747,9 +3777,7 @@ function bootCustomPreload(): void {
     const cardHead = element('div', 'agy-toolbar');
     const titleGroup = element('div', 'agy-actions');
     titleGroup.style.margin = '0';
-    const stateText = String(engine.status || (gateway.ok ? 'running' : 'stopped'));
-    const stateLabel = stateText.charAt(0).toUpperCase() + stateText.slice(1);
-    titleGroup.append(element('h3', '', 'OmniSwarm Engine'), createOmniBadge(stateLabel, engineStatusTone(stateText)));
+    titleGroup.append(element('h3', '', 'OmniSwarm Engine'));
     const engineActions = element('div', 'agy-actions');
     engineActions.style.margin = '0';
     const doctorOut = element('div');
@@ -3854,14 +3882,10 @@ function bootCustomPreload(): void {
         for (const acc of snap.accounts) {
           const accCard = element('div', 'agy-omni-quota-acc');
           const accHead = element('div', 'agy-omni-quota-acc-head');
-          accHead.append(element('strong', '', acc.label || acc.id));
-          const badges = element('div', 'agy-actions');
-          badges.style.margin = '0';
-          const tier = acc.realtime_quota?.subscription_tier || acc.tier;
-          if (tier) badges.append(createOmniBadge(tier, tierTone(tier)));
-          const age = formatSyncedAgo(acc.realtime_quota?.synced_at);
-          if (age) badges.append(createOmniBadge(age));
-          accHead.append(badges);
+          accHead.append(
+            createOmniAccountNameEl(acc.label, undefined, acc.id),
+            createOmniTierBadge(acc.realtime_quota?.subscription_tier, acc.tier, acc.label),
+          );
           accCard.append(accHead);
           const rq = acc.realtime_quota;
           if (typeof rq?.five_hourly_pct === 'number') {
@@ -4035,22 +4059,20 @@ function bootCustomPreload(): void {
     } else {
       for (const acc of accounts) {
         const enabled = acc.enabled !== false;
-        const row = element('div', 'agy-row');
+        const row = element('div', 'agy-omni-acc-row');
         row.dataset.enabled = String(enabled);
         row.dataset.accountId = acc.id;
-        const info = element('div', 'agy-row-info');
-        const headLine = element('div', 'agy-actions');
-        headLine.style.margin = '0 0 4px 0';
-        headLine.append(element('strong', '', acc.label || acc.email || acc.id));
-        const tier = acc.realtime_quota?.subscription_tier || acc.tier || 'Free';
-        headLine.append(createOmniBadge(tier, tierTone(tier)));
-        const accStatus = acc.status || (enabled ? 'active' : 'disabled');
-        headLine.append(createOmniBadge(accStatus, enabled && accStatus !== 'error' ? 'ok' : 'err'));
-        if (acc.cooldown_remaining_secs && acc.cooldown_remaining_secs > 0) {
-          headLine.append(createOmniBadge(`Cooldown ${acc.cooldown_remaining_secs}s`, 'warn'));
-        }
+        const info = element('div', 'agy-omni-acc-meta');
+        const headLine = element('div', 'agy-omni-acc-head-row');
+        headLine.append(
+          createOmniAccountNameEl(acc.label, acc.email, acc.id),
+          createOmniTierBadge(acc.realtime_quota?.subscription_tier, acc.tier, acc.label),
+        );
         info.append(headLine);
         const metaParts = [acc.email && acc.email !== acc.label ? acc.email : '', `ID: ${acc.id}`].filter(Boolean);
+        if (acc.cooldown_remaining_secs && acc.cooldown_remaining_secs > 0) {
+          metaParts.push(`Cooldown ${acc.cooldown_remaining_secs}s`);
+        }
         if (acc.last_error) metaParts.push(`Last error: ${acc.last_error}`);
         info.append(element('div', 'agy-muted', metaParts.join(' · ')));
 

@@ -230,8 +230,10 @@ describe('Omni System native Settings UI', () => {
     // Existing Custom Models section remains intact (zero regressions)
     expect(customModels).not.toBeNull();
 
-    // Verify CSS rules: no transition: all, no scale(0), respects prefers-reduced-motion
+    // Verify CSS rules: capsule rounded subtabs, no transition: all, no scale(0), respects prefers-reduced-motion
     const styleText = document.getElementById('agy-manager-style')?.textContent || '';
+    expect(styleText).toMatch(/\.agy-omni-subtabs\{[^}]*border-radius:9999px/i);
+    expect(styleText).toMatch(/\.agy-omni-subtab\{[^}]*border-radius:9999px/i);
     expect(styleText).not.toMatch(/transition\s*:\s*all/i);
     expect(styleText).not.toMatch(/scale\(\s*0\s*\)/i);
     expect(styleText).toMatch(/prefers-reduced-motion\s*:\s*reduce/i);
@@ -246,11 +248,17 @@ describe('Omni System native Settings UI', () => {
     expect(invoke).toHaveBeenCalledWith('omni:engine-status');
     expect(invoke).toHaveBeenCalledWith('omni:gateway-status');
     expect(invoke).toHaveBeenCalledWith('omni:quota-get', { refresh: false });
-    expect(panel?.textContent).toContain('Running');
+    expect(panel?.textContent).toContain('OmniSwarm Engine');
+    expect(panel?.textContent).not.toContain('Running');
     expect(panel?.textContent).toContain('0.9.5');
     expect(panel?.textContent).toContain('http2-curl-impersonate');
     expect(panel?.textContent).toContain('Five Hour Limit Remaining');
     expect(panel?.textContent).toContain('Weekly Limit Remaining');
+    // Quota account header displays only 1 tier badge (Free/Plus/Pro/Ultra)
+    const overviewAccHead = panel!.querySelector('.agy-omni-quota-acc-head')!;
+    const overviewBadges = overviewAccHead.querySelectorAll('.agy-pool-badge');
+    expect(overviewBadges).toHaveLength(1);
+    expect(overviewBadges[0].textContent).toBe('Pro');
 
     // Trigger Restart Engine, Run Doctor, and Refresh Quota
     const buttons = Array.from(panel!.querySelectorAll<HTMLButtonElement>('button'));
@@ -309,6 +317,11 @@ describe('Omni System native Settings UI', () => {
     expect(invoke).toHaveBeenCalledWith('omni:accounts-list');
     expect(panel.textContent).toContain('Primary Pro');
     expect(panel.textContent).toContain('Cooldown 45s');
+    // Strictly 1 single right-aligned tier badge on the account header row (no extra active/status pill)
+    const accHeadRow = panel.querySelector('.agy-omni-acc-head-row')!;
+    const accHeadBadges = accHeadRow.querySelectorAll('.agy-pool-badge');
+    expect(accHeadBadges).toHaveLength(1);
+    expect(accHeadBadges[0].textContent).toBe('Pro');
 
     const accBtn = (label: string) =>
       Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label)!;
@@ -500,5 +513,70 @@ describe('Omni System native Settings UI', () => {
     expect(generalScreen.hidden).toBe(false);
     expect(generalScreen.dataset.agyOmniHidden).toBeUndefined();
     expect(generalBtn.dataset.agyOmniDimmed).toBeUndefined();
+  });
+
+  it('shortens long Gemini account names and renders strictly 1 normalized tier badge (Free/Plus/Pro/Ultra) on the right', async () => {
+    mountPreloadWithDom(SETTINGS_MODAL_WITH_SIDEBAR, (channel) => {
+      if (channel === 'omni:accounts-list') {
+        return {
+          ok: true,
+          accounts: [
+            {
+              id: 'acc-long-pro',
+              label: 'Very Long Personal Google Gemini Account Label (#a174)',
+              tier: 'pro',
+              realtime_quota: { subscription_tier: 'TIER1' },
+              status: 'active',
+              enabled: true,
+            },
+            {
+              id: 'acc-plus',
+              label: 'Native Plus (#19cb)',
+              tier: 'plus',
+              realtime_quota: { subscription_tier: 'TIER1' },
+              status: 'active',
+              enabled: true,
+            },
+            {
+              id: 'acc-ultra',
+              label: 'Ultra Account',
+              tier: 'ultra',
+              realtime_quota: { subscription_tier: 'TIER2' },
+              status: 'active',
+              enabled: true,
+            },
+            {
+              id: 'acc-free',
+              label: 'Starter Account',
+              tier: 'free',
+              status: 'active',
+              enabled: true,
+            },
+          ],
+        };
+      }
+      return defaultInvokeHandler(channel);
+    });
+    await flushMicrotasks();
+
+    (document.getElementById('agy-omni-nav-item') as HTMLButtonElement).click();
+    await flushMicrotasks(8);
+    const panel = document.getElementById('agy-omni-system-panel')!;
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="accounts"]')!.click();
+    await flushMicrotasks(10);
+
+    const heads = Array.from(panel.querySelectorAll('.agy-omni-acc-head-row'));
+    expect(heads).toHaveLength(4);
+
+    const firstName = heads[0].querySelector('.agy-omni-acc-name') as HTMLElement;
+    expect(firstName.textContent?.endsWith('…')).toBe(true);
+    expect(firstName.title).toBe('Very Long Personal Google Gemini Account Label (#a174)');
+
+    const tierTexts = heads.map((h) => {
+      const badges = h.querySelectorAll('.agy-pool-badge');
+      expect(badges).toHaveLength(1);
+      return badges[0].textContent;
+    });
+    expect(tierTexts).toEqual(['Pro', 'Plus', 'Ultra', 'Free']);
   });
 });
