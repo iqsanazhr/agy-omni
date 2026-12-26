@@ -9,6 +9,51 @@ export const ADDON_SETTINGS_FILE = 'addon_settings.json';
 export const SUBAGENT_TIERS = ['inherit', 'flash_lite', 'flash', 'pro'] as const;
 export type SubagentTier = (typeof SUBAGENT_TIERS)[number];
 
+export const OMNI_LOAD_PROFILES = ['conservative', 'normal', 'custom'] as const;
+export type OmniLoadProfile = (typeof OMNI_LOAD_PROFILES)[number];
+
+export interface OmniLoadSafeguardSettings {
+  /** Enable client-side pacing, concurrency limiting, and overload alerts for OmniSwarm requests. */
+  enabled: boolean;
+  /** Preset name for quick selection in Settings UI. */
+  profile: OmniLoadProfile;
+  /** Maximum simultaneous in-flight requests to the OmniSwarm loopback gateway (1..4). */
+  maxConcurrent: number;
+  /** Minimum delay between consecutive OmniSwarm dispatches in milliseconds (0..60000). */
+  minIntervalMs: number;
+  /** Rolling 1-minute request threshold before triggering a high-load alert (1..60). */
+  alertPerMinute: number;
+  /** Rolling 1-hour request threshold before triggering a high-load alert (5..500). */
+  alertPerHour: number;
+  /** If true, reject new OmniSwarm requests with a safeguard pause when alert thresholds are exceeded. */
+  blockOnAlert: boolean;
+}
+
+export const OMNI_LOAD_PRESETS: Record<Exclude<OmniLoadProfile, 'custom'>, Omit<OmniLoadSafeguardSettings, 'enabled' | 'profile'>> = {
+  conservative: {
+    maxConcurrent: 1,
+    minIntervalMs: 4000,
+    alertPerMinute: 5,
+    alertPerHour: 35,
+    blockOnAlert: false,
+  },
+  normal: {
+    maxConcurrent: 2,
+    minIntervalMs: 1500,
+    alertPerMinute: 10,
+    alertPerHour: 80,
+    blockOnAlert: false,
+  },
+};
+
+export function defaultOmniLoadSafeguard(): OmniLoadSafeguardSettings {
+  return {
+    enabled: true,
+    profile: 'normal',
+    ...OMNI_LOAD_PRESETS.normal,
+  };
+}
+
 export interface AddonSettings {
   /** Native model IDs removed from the picker groups (`agentModelSorts`). */
   hiddenNativeModels: string[];
@@ -25,6 +70,8 @@ export interface AddonSettings {
   nativeOverflowModel?: string;
   /** Send `x-omni-use-cursor: 1` when forwarding to the OmniSwarm loopback gateway. */
   omniHybridCursor?: boolean;
+  /** Client-side load pacing, concurrency cap, and normal-usage alert thresholds for OmniSwarm. */
+  omniLoadSafeguard?: OmniLoadSafeguardSettings;
 }
 
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
@@ -45,6 +92,7 @@ const KNOWN_KEYS = new Set([
   'modelAliases',
   'nativeOverflowModel',
   'omniHybridCursor',
+  'omniLoadSafeguard',
 ]);
 
 export function defaultAddonSettings(): AddonSettings {
@@ -142,6 +190,37 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
   if (record.omniHybridCursor !== undefined) {
     if (typeof record.omniHybridCursor === 'boolean') settings.omniHybridCursor = record.omniHybridCursor;
     else warn(`omniHybridCursor in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
+  }
+  if (record.omniLoadSafeguard !== undefined) {
+    const rawGuard = record.omniLoadSafeguard;
+    if (rawGuard && typeof rawGuard === 'object' && !Array.isArray(rawGuard)) {
+      const g = rawGuard as Record<string, unknown>;
+      const base = defaultOmniLoadSafeguard();
+      const profile: OmniLoadProfile =
+        typeof g.profile === 'string' && (OMNI_LOAD_PROFILES as readonly string[]).includes(g.profile)
+          ? (g.profile as OmniLoadProfile)
+          : base.profile;
+      const presetValues = profile === 'custom' ? OMNI_LOAD_PRESETS.normal : OMNI_LOAD_PRESETS[profile];
+      const clampInt = (val: unknown, min: number, max: number, fallback: number, name: string): number => {
+        if (val === undefined) return fallback;
+        if (typeof val !== 'number' || !Number.isFinite(val)) {
+          warn(`omniLoadSafeguard.${name} in ${ADDON_SETTINGS_FILE} must be a finite number; using ${fallback}`);
+          return fallback;
+        }
+        return Math.max(min, Math.min(max, Math.round(val)));
+      };
+      settings.omniLoadSafeguard = {
+        enabled: typeof g.enabled === 'boolean' ? g.enabled : base.enabled,
+        profile,
+        maxConcurrent: clampInt(g.maxConcurrent, 1, 4, presetValues.maxConcurrent, 'maxConcurrent'),
+        minIntervalMs: clampInt(g.minIntervalMs, 0, 60_000, presetValues.minIntervalMs, 'minIntervalMs'),
+        alertPerMinute: clampInt(g.alertPerMinute, 1, 60, presetValues.alertPerMinute, 'alertPerMinute'),
+        alertPerHour: clampInt(g.alertPerHour, 5, 500, presetValues.alertPerHour, 'alertPerHour'),
+        blockOnAlert: typeof g.blockOnAlert === 'boolean' ? g.blockOnAlert : presetValues.blockOnAlert,
+      };
+    } else {
+      warn(`omniLoadSafeguard in ${ADDON_SETTINGS_FILE} must be an object; ignoring it`);
+    }
   }
   return settings;
 }

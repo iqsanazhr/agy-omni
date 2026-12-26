@@ -1,0 +1,175 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { parseAddonSettings } from '../addonSettings';
+import {
+  acquireOmniLoadSlot,
+  getOmniLoadSnapshot,
+  OmniLoadSafeguardError,
+  resetOmniLoadStats,
+} from '../proxy/omniLoadGuard';
+import { createOmniActions } from '../omniIpc';
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  resetOmniLoadStats();
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('omniLoadSafeguard settings & runtime guard', () => {
+  it('parses and clamps omniLoadSafeguard settings cleanly', () => {
+    const warnings: string[] = [];
+    const parsed = parseAddonSettings(
+      JSON.stringify({
+        omniLoadSafeguard: {
+          enabled: true,
+          profile: 'conservative',
+          maxConcurrent: 99,
+          minIntervalMs: -50,
+          alertPerMinute: 5,
+          alertPerHour: 35,
+          blockOnAlert: true,
+        },
+      }),
+      (w) => warnings.push(w),
+    );
+    expect(warnings).toEqual([]);
+    expect(parsed.omniLoadSafeguard).toEqual({
+      enabled: true,
+      profile: 'conservative',
+      maxConcurrent: 4,
+      minIntervalMs: 0,
+      alertPerMinute: 5,
+      alertPerHour: 35,
+      blockOnAlert: true,
+    });
+  });
+
+  it('transitions from ok -> warn -> critical as rolling request counts cross normal thresholds', async () => {
+    const cfg = {
+      enabled: true,
+      profile: 'custom' as const,
+      maxConcurrent: 2,
+      minIntervalMs: 0,
+      alertPerMinute: 5,
+      alertPerHour: 50,
+      blockOnAlert: false,
+    };
+
+    expect(getOmniLoadSnapshot(cfg).level).toBe('ok');
+
+    for (let i = 0; i < 4; i += 1) {
+      const slot = await acquireOmniLoadSlot(cfg);
+      slot.release();
+    }
+    const warnSnap = getOmniLoadSnapshot(cfg);
+    expect(warnSnap.lastMinuteCount).toBe(4);
+    expect(warnSnap.level).toBe('warn');
+    expect(warnSnap.alerts[0]).toContain('Approaching 1-min load threshold');
+
+    const fifth = await acquireOmniLoadSlot(cfg);
+    fifth.release();
+    const critSnap = getOmniLoadSnapshot(cfg);
+    expect(critSnap.lastMinuteCount).toBe(5);
+    expect(critSnap.level).toBe('critical');
+    expect(critSnap.alerts[0]).toContain('High burst rate');
+  });
+
+  it('pauses requests with OmniLoadSafeguardError (429) when blockOnAlert is enabled', async () => {
+    const cfg = {
+      enabled: true,
+      profile: 'custom' as const,
+      maxConcurrent: 2,
+      minIntervalMs: 0,
+      alertPerMinute: 2,
+      alertPerHour: 20,
+      blockOnAlert: true,
+    };
+
+    const s1 = await acquireOmniLoadSlot(cfg);
+    s1.release();
+    const s2 = await acquireOmniLoadSlot(cfg);
+    s2.release();
+
+    await expect(acquireOmniLoadSlot(cfg)).rejects.toBeInstanceOf(OmniLoadSafeguardError);
+    expect(getOmniLoadSnapshot(cfg).blockedCount).toBe(1);
+  });
+
+  it('enforces maxConcurrent queue ordering and releases cleanly', async () => {
+    const cfg = {
+      enabled: true,
+      profile: 'custom' as const,
+      maxConcurrent: 1,
+      minIntervalMs: 0,
+      alertPerMinute: 20,
+      alertPerHour: 100,
+      blockOnAlert: false,
+    };
+
+    const order: string[] = [];
+    const first = await acquireOmniLoadSlot(cfg);
+    order.push('first-acquired');
+
+    const secondPromise = acquireOmniLoadSlot(cfg).then((slot) => {
+      order.push('second-acquired');
+      return slot;
+    });
+
+    await Promise.resolve();
+    expect(getOmniLoadSnapshot(cfg).inFlight).toBe(1);
+    expect(getOmniLoadSnapshot(cfg).queued).toBe(1);
+
+    first.release();
+    const second = await secondPromise;
+    expect(order).toEqual(['first-acquired', 'second-acquired']);
+    second.release();
+    expect(getOmniLoadSnapshot(cfg).inFlight).toBe(0);
+    expect(getOmniLoadSnapshot(cfg).throttledCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('persists omniLoadSafeguard and exposes live status/reset via omni:* IPC', async () => {
+    const configDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agy-load-ipc-')));
+    tempDirs.push(configDir);
+
+    const actions = createOmniActions({
+      configDir,
+      adminFetch: async () => ({ ok: true, status: 200, data: { ok: true } }),
+      gatewayFetch: async () => ({ ok: true, status: 200, data: { ok: true } }),
+      readToken: () => 'omni_secret_test_1234',
+      fs,
+      writeClipboard: () => {},
+    });
+
+    const saved = (await actions['omni:routing-save']({
+      omniLoadSafeguard: {
+        enabled: true,
+        profile: 'conservative',
+        maxConcurrent: 1,
+        minIntervalMs: 4000,
+        alertPerMinute: 5,
+        alertPerHour: 35,
+        blockOnAlert: true,
+      },
+    })) as Record<string, unknown>;
+    expect(saved.ok).toBe(true);
+
+    const loadStatus = (await actions['omni:load-status']()) as Record<string, unknown>;
+    expect(loadStatus.ok).toBe(true);
+    expect(loadStatus.settings).toMatchObject({
+      profile: 'conservative',
+      maxConcurrent: 1,
+      minIntervalMs: 4000,
+      alertPerMinute: 5,
+      alertPerHour: 35,
+      blockOnAlert: true,
+    });
+
+    const resetRes = (await actions['omni:load-reset']()) as Record<string, unknown>;
+    expect(resetRes.ok).toBe(true);
+    expect(resetRes.lastMinuteCount).toBe(0);
+  });
+});

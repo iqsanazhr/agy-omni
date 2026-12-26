@@ -15,8 +15,11 @@
 </p>
 
 <p align="center">
-  <b>All-in-One Embedded OmniSwarm Engine, Native 5-Tab <code>OMNI → Omni System</code> Settings UI, 23-Channel Loopback IPC Bridge, Encrypted Model Auto-Bootstrap, Hybrid Cursor Sessions (<code>x-omni-use-cursor: 1</code>), Wildcard Subagent Routing, &amp; Transactional Patcher — Directly Inside Antigravity Desktop Without Any Separate Intermediary App.</b>
+  <b>All-in-One Embedded OmniSwarm Engine, Native 5-Tab <code>OMNI → Omni System</code> Settings UI, 25-Channel Loopback IPC Bridge, Client-Side Load Safeguard &amp; Normal-Usage Alerts, Encrypted Model Auto-Bootstrap, Hybrid Cursor Sessions (<code>x-omni-use-cursor: 1</code>), Wildcard Subagent Routing, &amp; Transactional Patcher — Directly Inside Antigravity Desktop Without Any Separate Intermediary App.</b>
 </p>
+
+> [!WARNING]
+> **Unofficial Integration &amp; Account Risk Notice:** `agy-omni` is an independent open-source project and is **not affiliated with or endorsed by Google**. When using the embedded OmniSwarm Gemini Web bridge, requests interact with consumer `gemini.google.com` web sessions rather than an official API and may violate Google Terms of Service or trigger automated-usage limits/account restrictions. Enable the built-in **Load Safeguard** (`Settings → OMNI → Omni System → Gateway &amp; Security`), use a dedicated secondary account, and review [ToS Risks &amp; Risk Mitigation](#%EF%B8%8F-google-terms-of-service-tos-risks--risk-mitigation) below.
 
 ---
 
@@ -110,7 +113,7 @@ Injected directly into Antigravity Desktop's native Settings sidebar under **OMN
 | **2. Gemini Accounts** | View &amp; manage multi-account pool (`Pro` / `Plus` / `Free`), launch interactive browser login, import cookies, toggle/patch/delete accounts, clear cooldowns, verify all sessions, and inspect live 5h/weekly quotas (`/v1/quota`). | `omni:accounts-list`, `omni:accounts-login`, `omni:accounts-add-cookie`, `omni:accounts-patch`, `omni:accounts-delete`, `omni:accounts-clear-cooldown`, `omni:accounts-verify-all`, `omni:accounts-sync`, `omni:quota-get` |
 | **3. Custom Providers** | Full **BYOK OpenAI-Compatible Provider Router**: list, upsert, and delete external providers (`env:VAR_NAME` supported), and run live **Scan Models from API Key** discovery. | `omni:providers-list`, `omni:providers-scan`, `omni:providers-upsert`, `omni:providers-delete` |
 | **4. Routing &amp; Subagents** | Configure wildcard `"*"` and per-type subagent routing (`browser`, `research`, `self`), tier maps, thinking/effort levels, and **Hybrid Cursor (`x-omni-use-cursor: 1`)** toggle saved atomically to `addon_settings.json`. | `omni:routing-get`, `omni:routing-save` |
-| **5. Gateway &amp; Security** | Inspect loopback gateway/admin/MCP ports (`127.0.0.1`), view masked tokens, copy tokens via main-process clipboard without exposing plaintext to renderer logs, rotate MCP token, and review Google ToS safeguards. | `omni:gateway-status`, `omni:security-status`, `omni:security-copy-token`, `omni:security-rotate-mcp-token` |
+| **5. Gateway &amp; Security** | Inspect loopback gateway/admin/MCP ports (`127.0.0.1`), configure **Load Safeguard &amp; Normal-Usage Alerts** (`Conservative` / `Normal` / `Custom` concurrency caps, request pacing, 1-min/1-hr alert thresholds, optional pause on overload), view/copy masked tokens via main-process clipboard, rotate MCP token, and review Google ToS safeguards. | `omni:gateway-status`, `omni:security-status`, `omni:load-status`, `omni:load-reset`, `omni:security-copy-token`, `omni:security-rotate-mcp-token` |
 
 ---
 
@@ -408,8 +411,9 @@ node scripts/deploy.mjs --restore --resources $Resources
 > **Disclaimer:** Antigravity Omni (`agy-omni`) is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Google**. When using the embedded OmniSwarm Gemini Web transport, requests interact with consumer `gemini.google.com` sessions rather than the official paid Gemini Developer API or Vertex AI.
 
 ### Key Risks &amp; Recommended Safeguards
-1. **Use a Dedicated / Secondary Google Account:** Avoid binding your primary personal or business Google account to web-session automation.
-2. **Keep Concurrency Conservative &amp; Watch Live Quotas:** Monitor 5-hour/weekly limits directly inside **Settings → OMNI → Omni System → Gemini Accounts**, and let built-in cooldowns work instead of forcing rapid retries.
-3. **Enable Hybrid Cursor &amp; Lightweight Subagent Routing:** Turn on **Hybrid Cursor (`x-omni-use-cursor: 1`)** and route high-frequency subagents (`*`) to **Helium Task** (`models/omniswarm-helium-task`) to minimize traffic and quota burn.
-4. **Loopback-Only &amp; Zero Secret Leakage:** All embedded ports bind strictly to `127.0.0.1`, tokens are encrypted via `cryptoStore` and masked in UI/logs, and `.env*` / `*token*.txt` / `cookies.json` are ignored by `.gitignore`. Never bypass CAPTCHAs or share session cookies.
-5. **Use Official APIs for Production:** For commercial, team, or production workloads requiring SLA and full ToS compliance, configure **Settings → OMNI → Omni System → Custom Providers** with official APIs (**Google AI Studio / Vertex AI**, **OpenAI**, **Anthropic**, or **OpenRouter**).
+1. **ToS &amp; Automated-Pattern Detection Risk:** Even over real browser transport, agentic workloads (large structured JSON tool schemas, rapid multi-turn intervals, and multi-account failover from one IP/device) can still be distinguished from manual web usage and may lead to rate limits, temporary soft-blocks, or account restrictions.
+2. **Enable Built-In Load Safeguard &amp; Overload Alerts:** Configure **Settings → OMNI → Omni System → Gateway &amp; Security → Load Safeguard** (`Conservative` profile: `1×` concurrency, `4s` pacing, `5 req/min` &amp; `35 req/hr` normal thresholds, optional auto-pause on overload) so the client warns you immediately when session traffic exceeds normal personal load.
+3. **Use a Dedicated / Secondary Google Account:** Never bind your primary personal or business Google account (housing critical Gmail, Drive, or Workspace data) to web-session automation.
+4. **Enable Hybrid Cursor &amp; Lightweight Subagent Routing:** Turn on **Hybrid Cursor (`x-omni-use-cursor: 1`)** to cut Turn-2+ context payloads by ~85% and avoid unnecessary quota burn.
+5. **Loopback-Only &amp; Zero Secret Leakage:** All embedded ports bind strictly to `127.0.0.1`, tokens are encrypted via `cryptoStore` and masked in UI/logs, and `.env*` / `*token*.txt` / `cookies.json` are ignored by `.gitignore`. Never bypass CAPTCHAs or share session cookies.
+6. **ToS-Compliant &amp; Zero-API-Key Alternatives:** For production or zero-ToS-risk coding workflows, use **official Google OAuth developer tools** (e.g., **Gemini CLI / Gemini Code Assist**), **local open-weights models** via **Ollama / LM Studio** (`gemma4`, `qwen3-coder:30b` on `http://127.0.0.1:11434/v1`), or official APIs (**Google AI Studio / Vertex AI**, **OpenAI**, **Anthropic**, **OpenRouter**) under **Custom Providers**.

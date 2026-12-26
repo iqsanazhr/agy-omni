@@ -4,8 +4,13 @@ import * as path from 'node:path';
 import * as http from 'http';
 import * as https from 'https';
 import { createHash, randomUUID } from 'crypto';
-import { ADDON_SETTINGS_FILE, readAddonSettings } from '../addonSettings';
+import {
+  ADDON_SETTINGS_FILE,
+  readAddonSettings,
+  type OmniLoadSafeguardSettings,
+} from '../addonSettings';
 import { DEFAULT_OMNI_GATEWAY_PORT, getOmniSidecarState } from '../omniSidecar';
+import { acquireOmniLoadSlot, OmniLoadSafeguardError } from './omniLoadGuard';
 
 const loopbackHttpAgent = new http.Agent({
   keepAlive: true,
@@ -233,6 +238,8 @@ export async function runCustomModelRequest(
     requestedModel?: string;
     /** Send `x-omni-use-cursor: 1` when forwarding to the OmniSwarm loopback gateway. */
     omniHybridCursor?: boolean;
+    /** Optional client-side load safeguard override for OmniSwarm requests. */
+    omniLoadSafeguard?: Partial<OmniLoadSafeguardSettings>;
   } = {},
 ): Promise<void> {
   const resolveSubagent = (selector: string) =>
@@ -350,6 +357,7 @@ export async function runCustomModelRequest(
         let request: http.ClientRequest | undefined;
         let accountLease: GoogleAccountLease | undefined;
         let totalTimer: ReturnType<typeof setTimeout> | undefined;
+        let omniLoadRelease: (() => void) | undefined;
         let headerLatencyMs: number | undefined;
         const abort = () => request?.destroy(new Error('Cancelled'));
         try {
@@ -483,12 +491,28 @@ export async function runCustomModelRequest(
               const scopeKey = `${identity.trim()}:${model.name}:${prepared.context.scope || 'root'}`;
               headers['x-omni-session-id'] = createHash('sha256').update(scopeKey).digest('hex').slice(0, 32);
             }
-            const omniHybridCursor =
-              routing.omniHybridCursor ??
-              readAddonSettings(fs, path.join(os.homedir(), '.gemini', 'antigravity', ADDON_SETTINGS_FILE))
-                .omniHybridCursor;
+            const loadedAddonSettings = readAddonSettings(
+              fs,
+              path.join(os.homedir(), '.gemini', 'antigravity', ADDON_SETTINGS_FILE),
+            );
+            const omniHybridCursor = routing.omniHybridCursor ?? loadedAddonSettings.omniHybridCursor;
             if (omniHybridCursor === true && !headers['x-omni-use-cursor']) {
               headers['x-omni-use-cursor'] = '1';
+            }
+            const loadGuardSettings = routing.omniLoadSafeguard ?? loadedAddonSettings.omniLoadSafeguard;
+            try {
+              const slot = await acquireOmniLoadSlot(loadGuardSettings, signal);
+              omniLoadRelease = slot.release;
+              if (slot.snapshot.level !== 'ok' && slot.snapshot.alerts.length) {
+                console.warn(
+                  `[agy-omni] Load safeguard alert (${slot.snapshot.level}): ${slot.snapshot.alerts[0]}`,
+                );
+              }
+            } catch (guardErr) {
+              if (guardErr instanceof OmniLoadSafeguardError) {
+                throw new UpstreamError(guardErr.message, 429, false, guardErr.retryAfterMs, false);
+              }
+              throw guardErr;
             }
           }
           const upstream = await new Promise<http.IncomingMessage>((resolve, reject) => {
@@ -804,6 +828,7 @@ export async function runCustomModelRequest(
           if (totalTimer) clearTimeout(totalTimer);
           signal.removeEventListener('abort', abort);
           request?.destroy();
+          omniLoadRelease?.();
           accountLease?.release();
           clearRequestState(stateKey);
         }

@@ -27,8 +27,10 @@ import {
   ADDON_SETTINGS_FILE,
   readAddonSettings,
   parseAddonSettings,
+  defaultOmniLoadSafeguard,
   type AddonSettings,
 } from './addonSettings';
+import { getOmniLoadSnapshot, resetOmniLoadStats } from './proxy/omniLoadGuard';
 
 export type OmniActionHandler = (...args: unknown[]) => unknown | Promise<unknown>;
 
@@ -128,6 +130,11 @@ function buildAddonSettingsPayload(existing: AddonSettings, incoming: Record<str
   const hybrid = pick('omniHybridCursor');
   if (typeof hybrid === 'boolean') {
     raw.omniHybridCursor = hybrid;
+  }
+
+  const loadSafeguard = pick('omniLoadSafeguard');
+  if (loadSafeguard && typeof loadSafeguard === 'object' && !Array.isArray(loadSafeguard)) {
+    raw.omniLoadSafeguard = loadSafeguard;
   }
 
   return raw;
@@ -518,6 +525,8 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
       const gatewayMasked = maskToken(readToken(state.dataDir, 'secret-token.txt'));
       const adminMasked = maskToken(readToken(state.dataDir, 'admin-token.txt'));
       const mcpMasked = gatewayMasked;
+      const addonSettings = readAddonSettings(fsImpl, settingsPath);
+      const loadSafeguard = getOmniLoadSnapshot(addonSettings.omniLoadSafeguard);
 
       const secRes = await adminFetch<Record<string, unknown>>('GET', '/api/security/status').catch(
         (): OmniFetchResult<Record<string, unknown>> => ({
@@ -555,7 +564,28 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
         gatewayTokenMasked: gatewayMasked,
         adminTokenMasked: adminMasked,
         mcpTokenMasked: mcpMasked,
+        loadSafeguard,
         ...(!secRes.ok && secRes.error ? { adminError: secRes.error } : {}),
+      };
+    },
+
+    'omni:load-status': () => {
+      const addonSettings = readAddonSettings(fsImpl, settingsPath);
+      const snapshot = getOmniLoadSnapshot(addonSettings.omniLoadSafeguard ?? defaultOmniLoadSafeguard());
+      return {
+        ok: true,
+        ...snapshot,
+      };
+    },
+
+    'omni:load-reset': () => {
+      resetOmniLoadStats();
+      const addonSettings = readAddonSettings(fsImpl, settingsPath);
+      const snapshot = getOmniLoadSnapshot(addonSettings.omniLoadSafeguard ?? defaultOmniLoadSafeguard());
+      return {
+        ok: true,
+        success: true,
+        ...snapshot,
       };
     },
 

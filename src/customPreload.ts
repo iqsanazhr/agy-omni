@@ -260,12 +260,37 @@ interface OmniScannedModel {
   id: string;
   owned_by?: string;
 }
+interface OmniLoadSafeguardConfig {
+  enabled: boolean;
+  profile: 'conservative' | 'normal' | 'custom';
+  maxConcurrent: number;
+  minIntervalMs: number;
+  alertPerMinute: number;
+  alertPerHour: number;
+  blockOnAlert: boolean;
+}
+interface OmniLoadStatusSnapshot {
+  ok?: boolean;
+  level?: 'ok' | 'warn' | 'critical';
+  alerts?: string[];
+  inFlight?: number;
+  queued?: number;
+  lastMinuteCount?: number;
+  lastHourCount?: number;
+  throttledCount?: number;
+  blockedCount?: number;
+  minuteUtilizationPct?: number;
+  hourUtilizationPct?: number;
+  settings?: OmniLoadSafeguardConfig;
+  error?: string;
+}
 interface OmniRoutingConfig {
   ok?: boolean;
   subagentTypeMap?: Record<string, string>;
   subagentTierMap?: Record<string, string>;
   nativeOverflowModel?: string;
   omniHybridCursor?: boolean;
+  omniLoadSafeguard?: OmniLoadSafeguardConfig;
   routing_strategy?: string;
   routingStrategy?: string;
   pinned_account_id?: string | null;
@@ -274,6 +299,7 @@ interface OmniRoutingConfig {
     subagentTierMap?: Record<string, string>;
     nativeOverflowModel?: string;
     omniHybridCursor?: boolean;
+    omniLoadSafeguard?: OmniLoadSafeguardConfig;
   };
   error?: string;
 }
@@ -290,6 +316,7 @@ interface OmniSecurityStatus {
   fail2ban?: { tracked_count?: number; banned_count?: number };
   mcp_hardening?: { exposure_mode?: string };
   tunnel?: { active?: boolean; url?: string | null; status?: string };
+  loadSafeguard?: OmniLoadStatusSnapshot;
   error?: string;
 }
 const omniAPI = {
@@ -332,6 +359,8 @@ const omniAPI = {
     ipcRenderer.invoke('omni:security-copy-token', { kind }),
   rotateMcpToken: (payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
     ipcRenderer.invoke('omni:security-rotate-mcp-token', payload),
+  getLoadStatus: (): Promise<OmniLoadStatusSnapshot> => ipcRenderer.invoke('omni:load-status'),
+  resetLoadStats: (): Promise<OmniLoadStatusSnapshot> => ipcRenderer.invoke('omni:load-reset'),
 };
 
 function bootCustomPreload(): void {
@@ -625,6 +654,12 @@ function bootCustomPreload(): void {
       .agy-omni-rule-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(170px,2fr) auto;gap:8px;align-items:center;margin-bottom:8px}
       .agy-omni-toggle{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:10px;background:transparent;border:1px solid var(--agy-border);cursor:pointer;margin-bottom:12px}
       .agy-omni-notice{border:1px solid var(--agy-border);border-left:3px solid var(--agy-warn);border-radius:10px;background:var(--agy-subtle);padding:12px 14px;font-size:12px;line-height:1.5;color:var(--agy-fg)}
+      .agy-omni-alert-banner{border:1px solid var(--agy-border);border-left:3px solid var(--agy-warn);border-radius:10px;background:var(--agy-subtle);padding:10px 14px;margin-bottom:12px;font-size:12px;line-height:1.45;color:var(--agy-fg)}
+      .agy-omni-alert-banner[data-level="critical"]{border-left-color:var(--agy-danger,#dc2626)}
+      .agy-omni-load-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--agy-border);background:var(--agy-subtle);color:var(--agy-fg);font-variant-numeric:tabular-nums}
+      .agy-omni-load-badge[data-level="ok"]{color:var(--agy-ok,#16a34a)}
+      .agy-omni-load-badge[data-level="warn"]{color:var(--agy-warn,#d97706)}
+      .agy-omni-load-badge[data-level="critical"]{color:var(--agy-danger,#dc2626)}
       .agy-omni-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:var(--agy-subtle);padding:2px 6px;border-radius:6px;border:1px solid var(--agy-border)}
       .agy-omni-inline-num{width:58px!important;padding:4px 6px!important;text-align:center;font-variant-numeric:tabular-nums}
       @media(max-width:600px){.agy-grid,.agy-omni-kv-grid{grid-template-columns:1fr}.agy-omni-rule-row{grid-template-columns:1fr}#agy-modal-card{padding:16px}#agy-omni-system-panel{padding:16px}.agy-row .agy-actions{width:100%}}
@@ -4625,6 +4660,179 @@ function bootCustomPreload(): void {
     tokensCard.append(tokenList);
     frag.append(tokensCard);
 
+    // Load Safeguard & Normal-Usage Alert Card
+    const loadSnap = sec.loadSafeguard || {};
+    const loadCfg: OmniLoadSafeguardConfig = loadSnap.settings || {
+      enabled: true,
+      profile: 'normal',
+      maxConcurrent: 2,
+      minIntervalMs: 1500,
+      alertPerMinute: 10,
+      alertPerHour: 80,
+      blockOnAlert: false,
+    };
+    const loadLevel = loadSnap.level || 'ok';
+    const loadAlerts = Array.isArray(loadSnap.alerts) ? loadSnap.alerts : [];
+
+    const loadCard = element('div', 'agy-omni-card');
+    loadCard.id = 'agy-omni-load-safeguard-card';
+    const loadHead = element('div', 'agy-toolbar');
+    const loadBadge = element(
+      'span',
+      'agy-omni-load-badge',
+      loadLevel === 'critical' ? 'Overload Alert' : loadLevel === 'warn' ? 'Elevated Load' : 'Normal Load',
+    );
+    loadBadge.dataset.level = loadLevel;
+    loadHead.append(element('h3', '', 'Load Safeguard & Normal-Usage Alert'), loadBadge);
+    loadCard.append(loadHead);
+
+    if (loadLevel !== 'ok' && loadAlerts.length) {
+      const alertBox = element('div', 'agy-omni-alert-banner');
+      alertBox.setAttribute('role', 'alert');
+      alertBox.dataset.level = loadLevel;
+      alertBox.append(
+        element('strong', '', loadLevel === 'critical' ? 'Normal Load Exceeded' : 'Approaching Normal Load Limit'),
+      );
+      for (const msg of loadAlerts) {
+        alertBox.append(element('div', '', msg));
+      }
+      loadCard.append(alertBox);
+    }
+
+    const loadKv = element('div', 'agy-omni-kv-grid');
+    loadKv.style.marginTop = '8px';
+    loadKv.style.marginBottom = '12px';
+    for (const [lbl, val] of [
+      ['In-Flight / Cap', `${loadSnap.inFlight ?? 0} / ${loadCfg.maxConcurrent}`],
+      ['Last 1 Min', `${loadSnap.lastMinuteCount ?? 0} / ${loadCfg.alertPerMinute}`],
+      ['Last 1 Hour', `${loadSnap.lastHourCount ?? 0} / ${loadCfg.alertPerHour}`],
+      ['Throttled / Paused', `${loadSnap.throttledCount ?? 0} / ${loadSnap.blockedCount ?? 0}`],
+    ]) {
+      const kv = element('div', 'agy-omni-kv');
+      kv.append(element('div', 'agy-omni-kv-label', lbl), element('div', 'agy-omni-kv-val', val));
+      loadKv.append(kv);
+    }
+    loadCard.append(loadKv);
+
+    const guardToggleLabel = element('label', 'agy-omni-toggle');
+    const guardEnabledChk = element('input');
+    guardEnabledChk.type = 'checkbox';
+    guardEnabledChk.id = 'agy-omni-load-enabled';
+    guardEnabledChk.checked = loadCfg.enabled !== false;
+    const guardEnabledDesc = element('div');
+    guardEnabledDesc.append(
+      element('strong', '', 'Enable Load Safeguard & Pacing'),
+      element(
+        'div',
+        'agy-muted',
+        'Caps concurrent requests, paces rapid turns, and alerts when session load exceeds normal personal thresholds.',
+      ),
+    );
+    guardToggleLabel.append(guardEnabledChk, guardEnabledDesc);
+    loadCard.append(guardToggleLabel);
+
+    const loadGrid = element('div', 'agy-grid');
+    const profileSelect = selectField(
+      loadGrid,
+      'Safeguard Profile',
+      'agy-omni-load-profile',
+      [
+        ['conservative', 'Conservative (1x, 4s pacing, 5/m · 35/h)'],
+        ['normal', 'Normal (2x, 1.5s pacing, 10/m · 80/h)'],
+        ['custom', 'Custom Thresholds'],
+      ],
+      loadCfg.profile || 'normal',
+    );
+    const maxConcInput = field(loadGrid, 'Max Concurrency (1-4)', 'agy-omni-load-max-concurrent', String(loadCfg.maxConcurrent));
+    maxConcInput.type = 'number';
+    maxConcInput.min = '1';
+    maxConcInput.max = '4';
+    const minIntInput = field(loadGrid, 'Min Interval (ms)', 'agy-omni-load-min-interval', String(loadCfg.minIntervalMs));
+    minIntInput.type = 'number';
+    minIntInput.min = '0';
+    minIntInput.max = '60000';
+    minIntInput.step = '250';
+    const alertMinInput = field(loadGrid, 'Alert Threshold (/ min)', 'agy-omni-load-alert-min', String(loadCfg.alertPerMinute));
+    alertMinInput.type = 'number';
+    alertMinInput.min = '1';
+    alertMinInput.max = '60';
+    const alertHrInput = field(loadGrid, 'Alert Threshold (/ hour)', 'agy-omni-load-alert-hour', String(loadCfg.alertPerHour));
+    alertHrInput.type = 'number';
+    alertHrInput.min = '5';
+    alertHrInput.max = '500';
+    loadCard.append(loadGrid);
+
+    profileSelect.addEventListener('change', () => {
+      if (profileSelect.value === 'conservative') {
+        maxConcInput.value = '1';
+        minIntInput.value = '4000';
+        alertMinInput.value = '5';
+        alertHrInput.value = '35';
+      } else if (profileSelect.value === 'normal') {
+        maxConcInput.value = '2';
+        minIntInput.value = '1500';
+        alertMinInput.value = '10';
+        alertHrInput.value = '80';
+      }
+    });
+
+    const blockToggleLabel = element('label', 'agy-omni-toggle');
+    blockToggleLabel.style.marginTop = '10px';
+    const blockChk = element('input');
+    blockChk.type = 'checkbox';
+    blockChk.id = 'agy-omni-load-block';
+    blockChk.checked = Boolean(loadCfg.blockOnAlert);
+    const blockDesc = element('div');
+    blockDesc.append(
+      element('strong', '', 'Pause Requests When Threshold Exceeded'),
+      element(
+        'div',
+        'agy-muted',
+        'When enabled, returns a local 429 safeguard pause once 1-min or 1-hr alert thresholds are crossed (off = warn & throttle only).',
+      ),
+    );
+    blockToggleLabel.append(blockChk, blockDesc);
+    loadCard.append(blockToggleLabel);
+
+    const loadActions = element('div', 'agy-actions');
+    loadActions.append(
+      button(
+        'Save Safeguard',
+        async () => {
+          const payload = {
+            omniLoadSafeguard: {
+              enabled: guardEnabledChk.checked,
+              profile: (profileSelect.value || 'normal') as OmniLoadSafeguardConfig['profile'],
+              maxConcurrent: Number(maxConcInput.value) || 2,
+              minIntervalMs: Math.max(0, Number(minIntInput.value) || 0),
+              alertPerMinute: Number(alertMinInput.value) || 10,
+              alertPerHour: Number(alertHrInput.value) || 80,
+              blockOnAlert: blockChk.checked,
+            },
+          };
+          const saved = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.saveRouting(payload));
+          if (saved.ok === false || saved.error) {
+            throw new Error(String(saved.error || 'Failed to save load safeguard settings.'));
+          }
+          setStatus(status, 'Load safeguard settings saved.');
+          await reload();
+        },
+        status,
+        true,
+      ),
+      button(
+        'Reset Counters',
+        async () => {
+          await omniAPI.resetLoadStats();
+          setStatus(status, 'Session load counters reset.');
+          await reload();
+        },
+        status,
+      ),
+    );
+    loadCard.append(loadActions);
+    frag.append(loadCard);
+
     // Google ToS Risk & Mitigation Notice
     const notice = element('div', 'agy-omni-notice');
     notice.append(
@@ -4632,11 +4840,39 @@ function bootCustomPreload(): void {
       element(
         'div',
         '',
-        'Web2API cookie sessions interact with Google Gemini web endpoints rather than an official Google API and may violate Google Terms of Service, trigger rate limits, or cause temporary account cooldowns. Mitigations active in OmniSwarm: strict 127.0.0.1 loopback binding, per-account concurrency caps, automatic cooldown backoff, and BYOK official API key fallback under Custom Providers.',
+        'Web2API cookie sessions interact with Google Gemini web endpoints rather than an official Google API and may violate Google Terms of Service, trigger rate limits, or cause temporary account cooldowns or restrictions. Mitigations active here: strict 127.0.0.1 loopback binding, client-side Load Safeguard pacing & overload alerts, per-account concurrency caps, automatic cooldown backoff, and BYOK official/local provider fallback under Custom Providers.',
       ),
     );
     frag.append(notice);
     body.replaceChildren(frag);
+  }
+
+  async function refreshOmniGlobalLoadAlert(): Promise<void> {
+    const banner = document.getElementById('agy-omni-global-load-alert');
+    if (!banner || !banner.isConnected) return;
+    const raw = await omniAPI.getLoadStatus().catch(() => null);
+    if (!banner.isConnected || !raw) {
+      banner.hidden = true;
+      return;
+    }
+    const snap = unwrapOmniPayload<OmniLoadStatusSnapshot & Record<string, unknown>>(raw);
+    const level = snap.level || 'ok';
+    const alerts = Array.isArray(snap.alerts) ? snap.alerts : [];
+    if (level === 'ok' || !alerts.length) {
+      banner.hidden = true;
+      banner.replaceChildren();
+      return;
+    }
+    banner.hidden = false;
+    banner.dataset.level = level;
+    banner.replaceChildren(
+      element(
+        'strong',
+        '',
+        level === 'critical' ? 'Load Safeguard Alert — Normal Threshold Exceeded' : 'Load Safeguard Warning — Elevated Usage',
+      ),
+      element('div', '', alerts[0] || ''),
+    );
   }
 
   async function renderOmniActiveSubTab(): Promise<void> {
@@ -4646,6 +4882,7 @@ function bootCustomPreload(): void {
     if (!body || !status || !body.isConnected) return;
     const version = ++omniTabRenderVersion;
     setStatus(status, '');
+    void refreshOmniGlobalLoadAlert().catch(() => {});
     try {
       if (activeOmniTab === 'overview') await renderOmniOverviewTab(body, status, version);
       else if (activeOmniTab === 'accounts') await renderOmniAccountsTab(body, status, version);
@@ -4676,6 +4913,10 @@ function bootCustomPreload(): void {
 
     const status = statusNode();
     status.id = 'agy-omni-system-status';
+    const globalLoadAlert = element('div', 'agy-omni-alert-banner');
+    globalLoadAlert.id = 'agy-omni-global-load-alert';
+    globalLoadAlert.setAttribute('role', 'alert');
+    globalLoadAlert.hidden = true;
     const tabBody = element('div', 'agy-omni-tab-panel');
     tabBody.id = 'agy-omni-tab-body';
     tabBody.setAttribute('role', 'tabpanel');
@@ -4698,7 +4939,7 @@ function bootCustomPreload(): void {
       });
       tablist.append(tabBtn);
     }
-    panel.append(header, tablist, status, tabBody);
+    panel.append(header, tablist, globalLoadAlert, status, tabBody);
     return panel;
   }
 

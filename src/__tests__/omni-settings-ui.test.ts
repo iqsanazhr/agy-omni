@@ -579,4 +579,103 @@ describe('Omni System native Settings UI', () => {
     });
     expect(tierTexts).toEqual(['Pro', 'Plus', 'Ultra', 'Free']);
   });
+
+  it('renders Load Safeguard controls, displays overload alert banner, and saves profile settings', async () => {
+    const { invoke } = mountPreloadWithDom(SETTINGS_MODAL_WITH_SIDEBAR, (channel, payload) => {
+      if (channel === 'omni:load-status') {
+        return {
+          ok: true,
+          level: 'critical',
+          alerts: ['High burst rate: 11/10 requests in the last 1 min exceeds normal load threshold.'],
+          inFlight: 2,
+          queued: 1,
+          lastMinuteCount: 11,
+          lastHourCount: 42,
+          throttledCount: 3,
+          blockedCount: 0,
+          settings: {
+            enabled: true,
+            profile: 'normal',
+            maxConcurrent: 2,
+            minIntervalMs: 1500,
+            alertPerMinute: 10,
+            alertPerHour: 80,
+            blockOnAlert: false,
+          },
+        };
+      }
+      if (channel === 'omni:security-status') {
+        return {
+          ok: true,
+          ports: { gateway: 8081, admin: 8768, mcp: 8767 },
+          tokens: { gateway: 'omni_gw_••••1234', admin: 'omni_ad_••••5678', mcp: 'omni_mc_••••9999' },
+          mcp_hardening: { exposure_mode: 'loopback_only' },
+          loadSafeguard: {
+            level: 'critical',
+            alerts: ['High burst rate: 11/10 requests in the last 1 min exceeds normal load threshold.'],
+            inFlight: 2,
+            queued: 1,
+            lastMinuteCount: 11,
+            lastHourCount: 42,
+            throttledCount: 3,
+            blockedCount: 0,
+            settings: {
+              enabled: true,
+              profile: 'normal',
+              maxConcurrent: 2,
+              minIntervalMs: 1500,
+              alertPerMinute: 10,
+              alertPerHour: 80,
+              blockOnAlert: false,
+            },
+          },
+        };
+      }
+      return defaultInvokeHandler(channel, payload);
+    });
+    await flushMicrotasks();
+
+    (document.getElementById('agy-omni-nav-item') as HTMLButtonElement).click();
+    await flushMicrotasks(8);
+    const panel = document.getElementById('agy-omni-system-panel')!;
+
+    // Global overload alert banner is visible immediately
+    const globalBanner = document.getElementById('agy-omni-global-load-alert') as HTMLElement;
+    expect(globalBanner.hidden).toBe(false);
+    expect(globalBanner.dataset.level).toBe('critical');
+    expect(globalBanner.textContent).toContain('High burst rate');
+
+    // Switch to Gateway & Security tab
+    panel.querySelector<HTMLButtonElement>('[data-omni-tab="security"]')!.click();
+    await flushMicrotasks(10);
+
+    const card = document.getElementById('agy-omni-load-safeguard-card') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.textContent).toContain('Overload Alert');
+
+    // Change profile to conservative and save
+    const profileSel = document.getElementById('agy-omni-load-profile') as HTMLSelectElement;
+    profileSel.value = 'conservative';
+    profileSel.dispatchEvent(new Event('change'));
+    expect((document.getElementById('agy-omni-load-max-concurrent') as HTMLInputElement).value).toBe('1');
+    expect((document.getElementById('agy-omni-load-min-interval') as HTMLInputElement).value).toBe('4000');
+
+    const saveBtn = Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Save Safeguard')!;
+    saveBtn.click();
+    await flushMicrotasks(8);
+
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:routing-save',
+      expect.objectContaining({
+        omniLoadSafeguard: expect.objectContaining({
+          enabled: true,
+          profile: 'conservative',
+          maxConcurrent: 1,
+          minIntervalMs: 4000,
+          alertPerMinute: 5,
+          alertPerHour: 35,
+        }),
+      }),
+    );
+  });
 });
