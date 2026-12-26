@@ -859,24 +859,40 @@ function proxyToGoogle(
   native?: NativeForwarding,
 ): void {
   const generation = req.url!.includes('generateContent') || req.url!.includes('streamGenerateContent');
-  const isModelInference = generation || req.url!.includes('countTokens');
-  // In Offline Mode, block all cloud model inference/tokenization while still allowing
-  // Antigravity's own startup session/plan verification (e.g. loadCodeAssist) so users
-  // are never locked out on the "Your plans" screen.
-  if (loadAddonSettings().offlineMode && isModelInference) {
-    log.info(`[Proxy] Offline mode blocked outbound Google model request: ${req.url}`);
-    res.writeHead(503, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        error: {
-          code: 503,
-          status: 'UNAVAILABLE',
-          message:
-            'Offline Mode is enabled: outbound Google Cloud model requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
-        },
-      }),
-    );
-    return;
+  const isCountTokens = req.url!.includes('countTokens');
+  // In Offline Mode:
+  // - Serve fast local token estimates for countTokens so context-window tracking & compaction stay 100% functional.
+  // - Redirect native internal harness requests (title gen, compaction, built-in subagents) to a local loopback
+  //   nativeOverflowModel when configured, otherwise block outbound cloud inference with 503.
+  // - Still allow Antigravity's startup session/plan check (loadCodeAssist) so startup never locks out.
+  if (loadAddonSettings().offlineMode) {
+    if (isCountTokens) {
+      const totalTokens = Math.max(1, Math.ceil(reqBody.length / 4));
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ totalTokens }));
+      return;
+    }
+    if (generation) {
+      if (native?.overflow?.run()) {
+        log.info(
+          `[Proxy] Offline mode redirected native harness request (${nativeModelLabel(native, req.url || '')}) to local loopback overflow model.`,
+        );
+        return;
+      }
+      log.info(`[Proxy] Offline mode blocked outbound Google model request: ${req.url}`);
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: {
+            code: 503,
+            status: 'UNAVAILABLE',
+            message:
+              'Offline Mode is enabled: outbound Google Cloud model requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
+          },
+        }),
+      );
+      return;
+    }
   }
   const cloudCode = req.url!.includes('v1internal') || req.url!.includes('daily-cloudcode');
   if (!cloudCodeRouting || !cloudCode || !generation) {
@@ -1264,6 +1280,9 @@ function handleCustomModelRequest(
       subagentTypeMap: settings.subagentTypeMap,
       overflowFrom: options.overflowFrom,
       requestedModel: options.requestedModel,
+      omniHybridCursor: settings.omniHybridCursor,
+      omniLoadSafeguard: settings.omniLoadSafeguard,
+      offlineMode: settings.offlineMode,
     },
   );
 }
@@ -1306,6 +1325,10 @@ function nativeOverflow(
       const model = resolveConfiguredSubagentModel(customModels, selector, settings.modelAliases);
       if (!model) {
         log.warn(`[Proxy] Native overflow model ${selector} is missing or disabled; returning Google's quota error.`);
+        return false;
+      }
+      if (settings.offlineMode && (model.provider === 'google-cloudcode' || !isLoopbackApiUrl(model.apiUrl))) {
+        log.warn(`[Proxy] Offline mode skipped non-loopback overflow model ${model.name}.`);
         return false;
       }
       log.info(`[Proxy] Native overflow: ${native} hit a Google quota error; sending this request to ${model.name}.`);
