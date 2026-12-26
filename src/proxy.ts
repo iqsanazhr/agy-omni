@@ -840,8 +840,13 @@ function proxyToGoogle(
   nativeSubagent?: NativeSubagentRouting,
   native?: NativeForwarding,
 ): void {
-  if (loadAddonSettings().offlineMode) {
-    log.info(`[Proxy] Offline mode blocked outbound Google request: ${req.url}`);
+  const generation = req.url!.includes('generateContent') || req.url!.includes('streamGenerateContent');
+  const isModelInference = generation || req.url!.includes('countTokens');
+  // In Offline Mode, block all cloud model inference/tokenization while still allowing
+  // Antigravity's own startup session/plan verification (e.g. loadCodeAssist) so users
+  // are never locked out on the "Your plans" screen.
+  if (loadAddonSettings().offlineMode && isModelInference) {
+    log.info(`[Proxy] Offline mode blocked outbound Google model request: ${req.url}`);
     res.writeHead(503, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -849,13 +854,12 @@ function proxyToGoogle(
           code: 503,
           status: 'UNAVAILABLE',
           message:
-            'Offline Mode is enabled: outbound Google Cloud requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
+            'Offline Mode is enabled: outbound Google Cloud model requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
         },
       }),
     );
     return;
   }
-  const generation = req.url!.includes('generateContent') || req.url!.includes('streamGenerateContent');
   const cloudCode = req.url!.includes('v1internal') || req.url!.includes('daily-cloudcode');
   if (!cloudCodeRouting || !cloudCode || !generation) {
     forwardToGoogle(req, res, reqBody, nativeSubagent, undefined, native);
