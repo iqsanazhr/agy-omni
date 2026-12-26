@@ -1667,6 +1667,10 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): voi
     // 1. Intercept /v1internal:fetchAvailableModels
     if (req.url!.includes('/v1internal:fetchAvailableModels')) {
       log.info('[Proxy] Intercepting fetchAvailableModels request');
+      if (loadAddonSettings().offlineMode) {
+        forwardCloudCodeCatalog(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com');
+        return;
+      }
       const routing = cloudCodeRouting;
       if (!routing) {
         forwardCloudCodeCatalog(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com');
@@ -1691,6 +1695,10 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): voi
     // 1b. Intercept /v1internal:listExperiments when at least one enabled model opts into nativeRoles
     if (req.url!.includes('/v1internal:listExperiments')) {
       const roleIds = optedInOrchestratorRoleIds();
+      if (loadAddonSettings().offlineMode) {
+        forwardCloudCodeExperiments(req, res, fullBody, 'https://daily-cloudcode-pa.googleapis.com', roleIds);
+        return;
+      }
       if (roleIds.orchestrators.length > 0 || roleIds.executors.length > 0) {
         log.info('[Proxy] Intercepting listExperiments request for opted-in Orchestrator/Executor roles');
         const routing = cloudCodeRouting;
@@ -1717,6 +1725,25 @@ function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): voi
     // 2. Intercept /v1beta/models or /v1/models list request
     if (req.method === 'GET' && (req.url!.endsWith('/models') || req.url!.includes('/models?'))) {
       log.info('[Proxy] Intercepting models list request');
+      if (loadAddonSettings().offlineMode) {
+        const localModels = loadCustomModels().filter(
+          (m) => m.provider !== 'google-cloudcode' && isLoopbackApiUrl(m.apiUrl),
+        );
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            models: localModels.map((m) => ({
+              name: m.name,
+              version: '1.0',
+              displayName: m.displayName,
+              description: m.description,
+              ...getAdvertisedModelCapabilities(m),
+              supportedGenerationMethods: ['generateContent', 'countTokens'],
+            })),
+          }),
+        );
+        return;
+      }
 
       const targetUrl = 'https://generativelanguage.googleapis.com';
       const parsedUrl = new URL(req.url!, targetUrl);
