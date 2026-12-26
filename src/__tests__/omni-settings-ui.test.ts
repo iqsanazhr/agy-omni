@@ -652,15 +652,35 @@ describe('Omni System native Settings UI', () => {
     const card = document.getElementById('agy-omni-load-safeguard-card') as HTMLElement;
     expect(card).toBeTruthy();
     expect(card.textContent).toContain('Overload Alert');
+    expect(card.textContent).toContain('Safe Lock');
 
-    // Change profile to conservative and save
+    // Locked by default: numeric overrides and disable toggle are disabled until confirmed unlock
+    expect((document.getElementById('agy-omni-load-enabled') as HTMLInputElement).disabled).toBe(true);
+    expect((document.getElementById('agy-omni-load-max-concurrent') as HTMLInputElement).disabled).toBe(true);
+
+    // Click Unlock Safeguard -> reveals inline confirmation panel -> Confirm Unlock
+    const confirmBox = document.getElementById('agy-omni-load-unlock-confirm') as HTMLElement;
+    expect(confirmBox.hidden).toBe(true);
+    (document.getElementById('agy-omni-load-unlock-btn') as HTMLButtonElement).click();
+    expect(confirmBox.hidden).toBe(false);
+    (document.getElementById('agy-omni-load-confirm-unlock') as HTMLButtonElement).click();
+    await flushMicrotasks(8);
+    expect(invoke).toHaveBeenCalledWith(
+      'omni:routing-save',
+      expect.objectContaining({
+        omniLoadSafeguard: expect.objectContaining({ unlocked: true }),
+      }),
+    );
+
+    // Change profile to conservative on the reloaded card and save
+    const reloadedCard = document.getElementById('agy-omni-load-safeguard-card') as HTMLElement;
     const profileSel = document.getElementById('agy-omni-load-profile') as HTMLSelectElement;
     profileSel.value = 'conservative';
     profileSel.dispatchEvent(new Event('change'));
     expect((document.getElementById('agy-omni-load-max-concurrent') as HTMLInputElement).value).toBe('1');
     expect((document.getElementById('agy-omni-load-min-interval') as HTMLInputElement).value).toBe('4000');
 
-    const saveBtn = Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Save Safeguard')!;
+    const saveBtn = Array.from(reloadedCard.querySelectorAll('button')).find((b) => b.textContent === 'Save Safeguard')!;
     saveBtn.click();
     await flushMicrotasks(8);
 

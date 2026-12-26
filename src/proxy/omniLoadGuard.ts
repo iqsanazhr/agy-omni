@@ -72,13 +72,21 @@ function countSince(now: number, windowMs: number): number {
 export function resolveOmniLoadSettings(input?: Partial<OmniLoadSafeguardSettings>): OmniLoadSafeguardSettings {
   const base = defaultOmniLoadSafeguard();
   if (!input) return base;
+  const unlocked = input.unlocked === true;
   return {
-    enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
-    profile: input.profile ?? base.profile,
-    maxConcurrent: Math.max(1, Math.min(4, Math.round(input.maxConcurrent ?? base.maxConcurrent))),
-    minIntervalMs: Math.max(0, Math.min(60_000, Math.round(input.minIntervalMs ?? base.minIntervalMs))),
-    alertPerMinute: Math.max(1, Math.min(60, Math.round(input.alertPerMinute ?? base.alertPerMinute))),
-    alertPerHour: Math.max(5, Math.min(500, Math.round(input.alertPerHour ?? base.alertPerHour))),
+    enabled: unlocked ? (typeof input.enabled === 'boolean' ? input.enabled : base.enabled) : true,
+    profile: !unlocked && input.profile === 'custom' ? 'normal' : (input.profile ?? base.profile),
+    unlocked,
+    maxConcurrent: Math.max(1, Math.min(unlocked ? 8 : 2, Math.round(input.maxConcurrent ?? base.maxConcurrent))),
+    minIntervalMs: Math.max(
+      unlocked ? 0 : 1000,
+      Math.min(60_000, Math.round(input.minIntervalMs ?? base.minIntervalMs)),
+    ),
+    alertPerMinute: Math.max(
+      1,
+      Math.min(unlocked ? 120 : 15, Math.round(input.alertPerMinute ?? base.alertPerMinute)),
+    ),
+    alertPerHour: Math.max(5, Math.min(unlocked ? 1000 : 120, Math.round(input.alertPerHour ?? base.alertPerHour))),
     blockOnAlert: typeof input.blockOnAlert === 'boolean' ? input.blockOnAlert : base.blockOnAlert,
   };
 }

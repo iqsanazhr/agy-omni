@@ -21,31 +21,59 @@ afterEach(() => {
 });
 
 describe('omniLoadSafeguard settings & runtime guard', () => {
-  it('parses and clamps omniLoadSafeguard settings cleanly', () => {
+  it('parses and clamps omniLoadSafeguard settings for locked vs unlocked modes', () => {
     const warnings: string[] = [];
-    const parsed = parseAddonSettings(
+    const locked = parseAddonSettings(
       JSON.stringify({
         omniLoadSafeguard: {
-          enabled: true,
-          profile: 'conservative',
+          enabled: false,
+          profile: 'custom',
+          unlocked: false,
           maxConcurrent: 99,
-          minIntervalMs: -50,
-          alertPerMinute: 5,
-          alertPerHour: 35,
+          minIntervalMs: 0,
+          alertPerMinute: 60,
+          alertPerHour: 500,
           blockOnAlert: true,
         },
       }),
       (w) => warnings.push(w),
     );
     expect(warnings).toEqual([]);
-    expect(parsed.omniLoadSafeguard).toEqual({
+    expect(locked.omniLoadSafeguard).toEqual({
       enabled: true,
-      profile: 'conservative',
-      maxConcurrent: 4,
-      minIntervalMs: 0,
-      alertPerMinute: 5,
-      alertPerHour: 35,
+      profile: 'normal',
+      unlocked: false,
+      maxConcurrent: 2,
+      minIntervalMs: 1000,
+      alertPerMinute: 15,
+      alertPerHour: 120,
       blockOnAlert: true,
+    });
+
+    const unlocked = parseAddonSettings(
+      JSON.stringify({
+        omniLoadSafeguard: {
+          enabled: false,
+          profile: 'custom',
+          unlocked: true,
+          maxConcurrent: 99,
+          minIntervalMs: -50,
+          alertPerMinute: 60,
+          alertPerHour: 500,
+          blockOnAlert: false,
+        },
+      }),
+      (w) => warnings.push(w),
+    );
+    expect(unlocked.omniLoadSafeguard).toEqual({
+      enabled: false,
+      profile: 'custom',
+      unlocked: true,
+      maxConcurrent: 8,
+      minIntervalMs: 0,
+      alertPerMinute: 60,
+      alertPerHour: 500,
+      blockOnAlert: false,
     });
   });
 
@@ -53,6 +81,7 @@ describe('omniLoadSafeguard settings & runtime guard', () => {
     const cfg = {
       enabled: true,
       profile: 'custom' as const,
+      unlocked: true,
       maxConcurrent: 2,
       minIntervalMs: 0,
       alertPerMinute: 5,
@@ -83,6 +112,7 @@ describe('omniLoadSafeguard settings & runtime guard', () => {
     const cfg = {
       enabled: true,
       profile: 'custom' as const,
+      unlocked: true,
       maxConcurrent: 2,
       minIntervalMs: 0,
       alertPerMinute: 2,
@@ -103,6 +133,7 @@ describe('omniLoadSafeguard settings & runtime guard', () => {
     const cfg = {
       enabled: true,
       profile: 'custom' as const,
+      unlocked: true,
       maxConcurrent: 1,
       minIntervalMs: 0,
       alertPerMinute: 20,

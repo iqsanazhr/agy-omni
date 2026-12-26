@@ -17,19 +17,24 @@ export interface OmniLoadSafeguardSettings {
   enabled: boolean;
   /** Preset name for quick selection in Settings UI. */
   profile: OmniLoadProfile;
-  /** Maximum simultaneous in-flight requests to the OmniSwarm loopback gateway (1..4). */
+  /** Maximum simultaneous in-flight requests to the OmniSwarm loopback gateway (1..2 locked, 1..8 unlocked). */
   maxConcurrent: number;
-  /** Minimum delay between consecutive OmniSwarm dispatches in milliseconds (0..60000). */
+  /** Minimum delay between consecutive OmniSwarm dispatches in milliseconds (1000..60000 locked, 0..60000 unlocked). */
   minIntervalMs: number;
-  /** Rolling 1-minute request threshold before triggering a high-load alert (1..60). */
+  /** Rolling 1-minute request threshold before triggering a high-load alert (1..15 locked, 1..120 unlocked). */
   alertPerMinute: number;
-  /** Rolling 1-hour request threshold before triggering a high-load alert (5..500). */
+  /** Rolling 1-hour request threshold before triggering a high-load alert (5..120 locked, 5..1000 unlocked). */
   alertPerHour: number;
   /** If true, reject new OmniSwarm requests with a safeguard pause when alert thresholds are exceeded. */
   blockOnAlert: boolean;
+  /** Must be explicitly confirmed/unlocked before disabling safeguard or setting custom high-load bounds. */
+  unlocked?: boolean;
 }
 
-export const OMNI_LOAD_PRESETS: Record<Exclude<OmniLoadProfile, 'custom'>, Omit<OmniLoadSafeguardSettings, 'enabled' | 'profile'>> = {
+export const OMNI_LOAD_PRESETS: Record<
+  Exclude<OmniLoadProfile, 'custom'>,
+  Omit<OmniLoadSafeguardSettings, 'enabled' | 'profile' | 'unlocked'>
+> = {
   conservative: {
     maxConcurrent: 1,
     minIntervalMs: 4000,
@@ -50,6 +55,7 @@ export function defaultOmniLoadSafeguard(): OmniLoadSafeguardSettings {
   return {
     enabled: true,
     profile: 'normal',
+    unlocked: false,
     ...OMNI_LOAD_PRESETS.normal,
   };
 }
@@ -220,10 +226,12 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
     if (rawGuard && typeof rawGuard === 'object' && !Array.isArray(rawGuard)) {
       const g = rawGuard as Record<string, unknown>;
       const base = defaultOmniLoadSafeguard();
-      const profile: OmniLoadProfile =
+      const unlocked = g.unlocked === true;
+      const requestedProfile: OmniLoadProfile =
         typeof g.profile === 'string' && (OMNI_LOAD_PROFILES as readonly string[]).includes(g.profile)
           ? (g.profile as OmniLoadProfile)
           : base.profile;
+      const profile: OmniLoadProfile = !unlocked && requestedProfile === 'custom' ? 'normal' : requestedProfile;
       const presetValues = profile === 'custom' ? OMNI_LOAD_PRESETS.normal : OMNI_LOAD_PRESETS[profile];
       const clampInt = (val: unknown, min: number, max: number, fallback: number, name: string): number => {
         if (val === undefined) return fallback;
@@ -234,12 +242,21 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
         return Math.max(min, Math.min(max, Math.round(val)));
       };
       settings.omniLoadSafeguard = {
-        enabled: typeof g.enabled === 'boolean' ? g.enabled : base.enabled,
+        enabled: unlocked ? (typeof g.enabled === 'boolean' ? g.enabled : base.enabled) : true,
         profile,
-        maxConcurrent: clampInt(g.maxConcurrent, 1, 4, presetValues.maxConcurrent, 'maxConcurrent'),
-        minIntervalMs: clampInt(g.minIntervalMs, 0, 60_000, presetValues.minIntervalMs, 'minIntervalMs'),
-        alertPerMinute: clampInt(g.alertPerMinute, 1, 60, presetValues.alertPerMinute, 'alertPerMinute'),
-        alertPerHour: clampInt(g.alertPerHour, 5, 500, presetValues.alertPerHour, 'alertPerHour'),
+        unlocked,
+        maxConcurrent: unlocked
+          ? clampInt(g.maxConcurrent, 1, 8, presetValues.maxConcurrent, 'maxConcurrent')
+          : clampInt(g.maxConcurrent, 1, 2, presetValues.maxConcurrent, 'maxConcurrent'),
+        minIntervalMs: unlocked
+          ? clampInt(g.minIntervalMs, 0, 60_000, presetValues.minIntervalMs, 'minIntervalMs')
+          : clampInt(g.minIntervalMs, 1000, 60_000, presetValues.minIntervalMs, 'minIntervalMs'),
+        alertPerMinute: unlocked
+          ? clampInt(g.alertPerMinute, 1, 120, presetValues.alertPerMinute, 'alertPerMinute')
+          : clampInt(g.alertPerMinute, 1, 15, presetValues.alertPerMinute, 'alertPerMinute'),
+        alertPerHour: unlocked
+          ? clampInt(g.alertPerHour, 5, 1000, presetValues.alertPerHour, 'alertPerHour')
+          : clampInt(g.alertPerHour, 5, 120, presetValues.alertPerHour, 'alertPerHour'),
         blockOnAlert: typeof g.blockOnAlert === 'boolean' ? g.blockOnAlert : presetValues.blockOnAlert,
       };
     } else {

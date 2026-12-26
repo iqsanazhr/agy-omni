@@ -272,6 +272,7 @@ interface OmniLoadSafeguardConfig {
   alertPerMinute: number;
   alertPerHour: number;
   blockOnAlert: boolean;
+  unlocked?: boolean;
 }
 interface OmniLoadStatusSnapshot {
   ok?: boolean;
@@ -4703,25 +4704,35 @@ function bootCustomPreload(): void {
     const loadCfg: OmniLoadSafeguardConfig = loadSnap.settings || {
       enabled: true,
       profile: 'normal',
+      unlocked: false,
       maxConcurrent: 2,
       minIntervalMs: 1500,
       alertPerMinute: 10,
       alertPerHour: 80,
       blockOnAlert: false,
     };
+    let isUnlocked = Boolean(loadCfg.unlocked);
     const loadLevel = loadSnap.level || 'ok';
     const loadAlerts = Array.isArray(loadSnap.alerts) ? loadSnap.alerts : [];
 
     const loadCard = element('div', 'agy-omni-card');
     loadCard.id = 'agy-omni-load-safeguard-card';
     const loadHead = element('div', 'agy-toolbar');
+    const loadBadgesWrap = element('div');
+    loadBadgesWrap.style.display = 'flex';
+    loadBadgesWrap.style.gap = '6px';
+    loadBadgesWrap.style.alignItems = 'center';
+    const lockBadge = element('span', 'agy-omni-load-badge', isUnlocked ? 'Unlocked' : 'Safe Lock');
+    lockBadge.id = 'agy-omni-load-lock-badge';
+    lockBadge.dataset.level = isUnlocked ? 'warn' : 'ok';
     const loadBadge = element(
       'span',
       'agy-omni-load-badge',
       loadLevel === 'critical' ? 'Overload Alert' : loadLevel === 'warn' ? 'Elevated Load' : 'Normal Load',
     );
     loadBadge.dataset.level = loadLevel;
-    loadHead.append(element('h3', '', 'Load Safeguard & Normal-Usage Alert'), loadBadge);
+    loadBadgesWrap.append(lockBadge, loadBadge);
+    loadHead.append(element('h3', '', 'Load Safeguard & Normal-Usage Alert'), loadBadgesWrap);
     loadCard.append(loadHead);
 
     if (loadLevel !== 'ok' && loadAlerts.length) {
@@ -4756,14 +4767,14 @@ function bootCustomPreload(): void {
     const guardEnabledChk = element('input');
     guardEnabledChk.type = 'checkbox';
     guardEnabledChk.id = 'agy-omni-load-enabled';
-    guardEnabledChk.checked = loadCfg.enabled !== false;
+    guardEnabledChk.checked = isUnlocked ? loadCfg.enabled !== false : true;
     const guardEnabledDesc = element('div');
     guardEnabledDesc.append(
       element('strong', '', 'Enable Load Safeguard & Pacing'),
       element(
         'div',
         'agy-muted',
-        'Caps concurrent requests, paces rapid turns, and alerts when session load exceeds normal personal thresholds.',
+        'Caps concurrent requests, paces rapid turns, and alerts when session load exceeds normal personal thresholds. Unlock Safeguard to disable or customize beyond safe bounds.',
       ),
     );
     guardToggleLabel.append(guardEnabledChk, guardEnabledDesc);
@@ -4777,28 +4788,63 @@ function bootCustomPreload(): void {
       [
         ['conservative', 'Conservative (1x, 4s pacing, 5/m · 35/h)'],
         ['normal', 'Normal (2x, 1.5s pacing, 10/m · 80/h)'],
-        ['custom', 'Custom Thresholds'],
+        ['custom', 'Custom Thresholds (Unlock required)'],
       ],
       loadCfg.profile || 'normal',
     );
-    const maxConcInput = field(loadGrid, 'Max Concurrency (1-4)', 'agy-omni-load-max-concurrent', String(loadCfg.maxConcurrent));
+    const maxConcInput = field(
+      loadGrid,
+      'Max Concurrency',
+      'agy-omni-load-max-concurrent',
+      String(loadCfg.maxConcurrent),
+    );
     maxConcInput.type = 'number';
     maxConcInput.min = '1';
-    maxConcInput.max = '4';
     const minIntInput = field(loadGrid, 'Min Interval (ms)', 'agy-omni-load-min-interval', String(loadCfg.minIntervalMs));
     minIntInput.type = 'number';
-    minIntInput.min = '0';
-    minIntInput.max = '60000';
     minIntInput.step = '250';
-    const alertMinInput = field(loadGrid, 'Alert Threshold (/ min)', 'agy-omni-load-alert-min', String(loadCfg.alertPerMinute));
+    const alertMinInput = field(
+      loadGrid,
+      'Alert Threshold (/ min)',
+      'agy-omni-load-alert-min',
+      String(loadCfg.alertPerMinute),
+    );
     alertMinInput.type = 'number';
     alertMinInput.min = '1';
-    alertMinInput.max = '60';
-    const alertHrInput = field(loadGrid, 'Alert Threshold (/ hour)', 'agy-omni-load-alert-hour', String(loadCfg.alertPerHour));
+    const alertHrInput = field(
+      loadGrid,
+      'Alert Threshold (/ hour)',
+      'agy-omni-load-alert-hour',
+      String(loadCfg.alertPerHour),
+    );
     alertHrInput.type = 'number';
     alertHrInput.min = '5';
-    alertHrInput.max = '500';
     loadCard.append(loadGrid);
+
+    const syncLockUi = () => {
+      guardEnabledChk.disabled = !isUnlocked;
+      if (!isUnlocked) guardEnabledChk.checked = true;
+      const customOpt = profileSelect.querySelector<HTMLOptionElement>('option[value="custom"]');
+      if (customOpt) customOpt.disabled = !isUnlocked;
+      if (!isUnlocked && profileSelect.value === 'custom') {
+        profileSelect.value = 'normal';
+        maxConcInput.value = '2';
+        minIntInput.value = '1500';
+        alertMinInput.value = '10';
+        alertHrInput.value = '80';
+      }
+      maxConcInput.disabled = !isUnlocked;
+      maxConcInput.max = isUnlocked ? '8' : '2';
+      minIntInput.disabled = !isUnlocked;
+      minIntInput.min = isUnlocked ? '0' : '1000';
+      minIntInput.max = '60000';
+      alertMinInput.disabled = !isUnlocked;
+      alertMinInput.max = isUnlocked ? '120' : '15';
+      alertHrInput.disabled = !isUnlocked;
+      alertHrInput.max = isUnlocked ? '1000' : '120';
+      lockBadge.textContent = isUnlocked ? 'Unlocked' : 'Safe Lock';
+      lockBadge.dataset.level = isUnlocked ? 'warn' : 'ok';
+    };
 
     profileSelect.addEventListener('change', () => {
       if (profileSelect.value === 'conservative') {
@@ -4832,15 +4878,104 @@ function bootCustomPreload(): void {
     blockToggleLabel.append(blockChk, blockDesc);
     loadCard.append(blockToggleLabel);
 
+    // Inline confirmation box before unlocking high-load / disable controls
+    const unlockConfirmBox = element('div', 'agy-omni-alert-banner');
+    unlockConfirmBox.id = 'agy-omni-load-unlock-confirm';
+    unlockConfirmBox.dataset.level = 'warn';
+    unlockConfirmBox.hidden = true;
+    unlockConfirmBox.style.marginTop = '10px';
+    unlockConfirmBox.append(
+      element('strong', '', 'Confirm Unlock Safeguard Limits'),
+      element(
+        'div',
+        '',
+        'Unlocking allows disabling pacing or setting higher concurrency/burst limits (up to 8x concurrency, 0 ms interval). Higher load increases rate-limit and account cooldown risk. Continue?',
+      ),
+    );
+    const unlockConfirmBtns = element('div', 'agy-actions');
+    unlockConfirmBtns.style.marginTop = '8px';
+    const confirmUnlockBtn = button(
+      'Confirm Unlock',
+      async () => {
+        isUnlocked = true;
+        unlockConfirmBox.hidden = true;
+        syncLockUi();
+        const saved = unwrapOmniPayload<Record<string, unknown>>(
+          await omniAPI.saveRouting({
+            omniLoadSafeguard: {
+              enabled: guardEnabledChk.checked,
+              profile: (profileSelect.value || 'normal') as OmniLoadSafeguardConfig['profile'],
+              unlocked: true,
+              maxConcurrent: Number(maxConcInput.value) || 2,
+              minIntervalMs: Math.max(0, Number(minIntInput.value) || 0),
+              alertPerMinute: Number(alertMinInput.value) || 10,
+              alertPerHour: Number(alertHrInput.value) || 80,
+              blockOnAlert: blockChk.checked,
+            },
+          }),
+        );
+        if (saved.ok === false || saved.error) {
+          throw new Error(String(saved.error || 'Failed to unlock safeguard.'));
+        }
+        setStatus(status, 'Load safeguard unlocked — custom thresholds & disable toggle are now editable.');
+        await reload();
+      },
+      status,
+      true,
+    );
+    confirmUnlockBtn.id = 'agy-omni-load-confirm-unlock';
+    const cancelUnlockBtn = button('Cancel', () => {
+      unlockConfirmBox.hidden = true;
+    });
+    unlockConfirmBtns.append(confirmUnlockBtn, cancelUnlockBtn);
+    unlockConfirmBox.append(unlockConfirmBtns);
+    loadCard.append(unlockConfirmBox);
+
     const loadActions = element('div', 'agy-actions');
+    const lockToggleBtn = button(
+      isUnlocked ? 'Re-lock Safeguard' : 'Unlock Safeguard',
+      async () => {
+        if (!isUnlocked) {
+          unlockConfirmBox.hidden = false;
+          return;
+        }
+        const safeProfile: 'conservative' | 'normal' =
+          profileSelect.value === 'conservative' ? 'conservative' : 'normal';
+        const preset =
+          safeProfile === 'conservative'
+            ? { maxConcurrent: 1, minIntervalMs: 4000, alertPerMinute: 5, alertPerHour: 35 }
+            : { maxConcurrent: 2, minIntervalMs: 1500, alertPerMinute: 10, alertPerHour: 80 };
+        const saved = unwrapOmniPayload<Record<string, unknown>>(
+          await omniAPI.saveRouting({
+            omniLoadSafeguard: {
+              enabled: true,
+              profile: safeProfile,
+              unlocked: false,
+              ...preset,
+              blockOnAlert: blockChk.checked,
+            },
+          }),
+        );
+        if (saved.ok === false || saved.error) {
+          throw new Error(String(saved.error || 'Failed to re-lock safeguard.'));
+        }
+        setStatus(status, 'Load safeguard re-locked to safe bounds.');
+        await reload();
+      },
+      status,
+    );
+    lockToggleBtn.id = 'agy-omni-load-unlock-btn';
     loadActions.append(
       button(
         'Save Safeguard',
         async () => {
           const payload = {
             omniLoadSafeguard: {
-              enabled: guardEnabledChk.checked,
-              profile: (profileSelect.value || 'normal') as OmniLoadSafeguardConfig['profile'],
+              enabled: isUnlocked ? guardEnabledChk.checked : true,
+              profile: (!isUnlocked && profileSelect.value === 'custom'
+                ? 'normal'
+                : profileSelect.value || 'normal') as OmniLoadSafeguardConfig['profile'],
+              unlocked: isUnlocked,
               maxConcurrent: Number(maxConcInput.value) || 2,
               minIntervalMs: Math.max(0, Number(minIntInput.value) || 0),
               alertPerMinute: Number(alertMinInput.value) || 10,
@@ -4858,6 +4993,7 @@ function bootCustomPreload(): void {
         status,
         true,
       ),
+      lockToggleBtn,
       button(
         'Reset Counters',
         async () => {
@@ -4869,6 +5005,7 @@ function bootCustomPreload(): void {
       ),
     );
     loadCard.append(loadActions);
+    syncLockUi();
     frag.append(loadCard);
 
     // Offline Mode (Local-Only) Card
