@@ -27,6 +27,25 @@
 
 ---
 
+## Live UI Showcase
+
+<table>
+  <tr>
+    <th width="42%">Native Model Picker (OmniSwarm Integrated)</th>
+    <th width="58%">Live 5-Hour &amp; Weekly Quota Monitor (Multi-Account Pool)</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle">
+      <img src="assets/omniswarm_model_picker.png" alt="Antigravity Omni Native Model Picker" width="320">
+    </td>
+    <td align="center" valign="middle">
+      <img src="assets/omniswarm_quota_monitor.png" alt="Antigravity Omni Live 5-Hour and Weekly Quota Monitor" width="520">
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Verified Engineering Footprint &amp; Test Matrix
 
 Measured against the production TypeScript build (`npm run build`), full Vitest suite (`npm test`), and ESLint check (`npm run lint`) on **Windows 11 `x64`**:
