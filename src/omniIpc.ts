@@ -137,6 +137,11 @@ function buildAddonSettingsPayload(existing: AddonSettings, incoming: Record<str
     raw.omniLoadSafeguard = loadSafeguard;
   }
 
+  const offlineMode = pick('offlineMode');
+  if (typeof offlineMode === 'boolean') {
+    raw.offlineMode = offlineMode;
+  }
+
   return raw;
 }
 
@@ -565,6 +570,7 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
         adminTokenMasked: adminMasked,
         mcpTokenMasked: mcpMasked,
         loadSafeguard,
+        offlineMode: Boolean(addonSettings.offlineMode),
         ...(!secRes.ok && secRes.error ? { adminError: secRes.error } : {}),
       };
     },

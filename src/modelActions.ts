@@ -1,7 +1,10 @@
 /** Transport-independent addon actions shared by Electron IPC and the local IDE manager. */
 import type { createModelManager } from './modelManagement';
 import { getDiagnostics, clearDiagnostics, getRecentModelNames } from './diagnostics';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { ADDON_SETTINGS_FILE, parseAddonSettings, readAddonSettings } from './addonSettings';
+import { writeJsonAtomic } from './modelStore';
 import { allocateModelIdentities } from './modelIdentity';
 import { nativeCatalogCapabilities, nativeModelExperiments, type CustomModelConfig } from './proxy/modelUtils';
 import { getContextInformation } from './chatContext';
@@ -97,6 +100,30 @@ export function createModelActions(
     'storage:clear-diagnostics': clearDiagnostics,
     'storage:get-chat-context-usage': (payload?: unknown) =>
       getContextInformation(payload, path.dirname(manager.store.filename), manager.store.list()),
+    'storage:get-offline-mode': () => {
+      const settingsPath = path.join(path.dirname(manager.store.filename), ADDON_SETTINGS_FILE);
+      const settings = readAddonSettings(fs, settingsPath);
+      return { ok: true, success: true, offlineMode: Boolean(settings.offlineMode) };
+    },
+    'storage:set-offline-mode': (payload?: unknown) => {
+      const rec = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : {};
+      const nextOffline = Boolean(rec.offlineMode ?? rec.enabled);
+      const settingsPath = path.join(path.dirname(manager.store.filename), ADDON_SETTINGS_FILE);
+      const existing = readAddonSettings(fs, settingsPath);
+      const merged: Record<string, unknown> = {
+        hiddenNativeModels: existing.hiddenNativeModels,
+        subagentTierMap: existing.subagentTierMap,
+        subagentTypeMap: existing.subagentTypeMap,
+        modelAliases: existing.modelAliases,
+        ...(existing.nativeOverflowModel ? { nativeOverflowModel: existing.nativeOverflowModel } : {}),
+        ...(typeof existing.omniHybridCursor === 'boolean' ? { omniHybridCursor: existing.omniHybridCursor } : {}),
+        ...(existing.omniLoadSafeguard ? { omniLoadSafeguard: existing.omniLoadSafeguard } : {}),
+        offlineMode: nextOffline,
+      };
+      const normalized = parseAddonSettings(JSON.stringify(merged));
+      writeJsonAtomic(settingsPath, normalized);
+      return { ok: true, success: true, offlineMode: Boolean(normalized.offlineMode) };
+    },
     'storage:get-omniswarm-quota': async (payload?: unknown) => {
       const opts = payload && typeof payload === 'object' ? (payload as { refresh?: unknown }) : {};
       const forceRefresh = opts.refresh === true || opts.refresh === 1 || opts.refresh === '1';

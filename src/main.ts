@@ -15,6 +15,8 @@ import {
   getLsProcess,
 } from './languageServer';
 import { initAutoUpdater } from './updater';
+import { ADDON_SETTINGS_FILE, readAddonSettings } from './addonSettings';
+import * as path from 'path';
 import { WINDOW_ORIGIN, DYNAMIC_PORT } from './constants';
 import { createTray } from './tray';
 import { StorageManager } from './storage';
@@ -287,8 +289,16 @@ app
       ]);
     }
 
-    // Start checking for app updates.
-    initAutoUpdater(HEADLESS);
+    // Start checking for app updates (skipped when Offline Mode is enabled).
+    const addonSettings = readAddonSettings(
+      fs,
+      path.join(app.getPath('home'), '.gemini', 'antigravity', ADDON_SETTINGS_FILE),
+    );
+    if (!addonSettings.offlineMode) {
+      initAutoUpdater(HEADLESS);
+    } else {
+      log.info('[Main] Offline mode active: skipping auto-updater network check.');
+    }
     hasStartedMainApplication = true;
   })
   .catch(() => {

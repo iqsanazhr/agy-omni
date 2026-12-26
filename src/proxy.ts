@@ -153,7 +153,7 @@ import { allocateModelIdentities, ModelIdentity } from './modelIdentity';
 // Custom request transport and model storage
 import { runCustomModelRequest, getProxyMetrics, stopCustomRequests } from './proxy/customRequest';
 import { readModelConfig, writeJsonAtomic } from './modelStore';
-import { ADDON_SETTINGS_FILE, readAddonSettings, type AddonSettings } from './addonSettings';
+import { ADDON_SETTINGS_FILE, isLoopbackApiUrl, readAddonSettings, type AddonSettings } from './addonSettings';
 import { beginDiagnosticRequest, type NativeRoute } from './diagnostics';
 import { getRequiredProxyPort, listenProxy } from './proxy/listen';
 import {
@@ -326,7 +326,11 @@ function matchCustomModel(models: CustomModel[], ...selectors: unknown[]): Custo
 }
 
 function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown> {
-  const models = loadCustomModels();
+  const settings = loadAddonSettings();
+  const allModels = loadCustomModels();
+  const models = settings.offlineMode
+    ? allModels.filter((model) => model.provider !== 'google-cloudcode' && isLoopbackApiUrl(model.apiUrl))
+    : allModels;
   const identities = modelIdentities(models, upstream);
   const labels = catalogDisplayNames(models, upstream);
   logNativePickerModels(upstream, new Set([...identities.values()].map((identity) => identity.catalogId)));
@@ -639,6 +643,12 @@ function forwardCloudCodeCatalog(
   body: Buffer,
   targetUrl: string,
 ): void {
+  if (loadAddonSettings().offlineMode) {
+    log.info('[Proxy] Offline mode active: serving local loopback model catalog only (0 upstream requests).');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(customCloudCodeCatalog({})));
+    return;
+  }
   const parsedUrl = new URL(req.url!, targetUrl);
   const fwdHeaders = forwardingHeaders(req.headers);
   fwdHeaders['host'] = parsedUrl.host;
@@ -738,6 +748,12 @@ function forwardCloudCodeExperiments(
   targetUrl: string,
   roleIds: OrchestratorRoleIds,
 ): void {
+  if (loadAddonSettings().offlineMode) {
+    const merged = mergeOrchestratorModelRoles({}, roleIds);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(merged.payload));
+    return;
+  }
   const parsedUrl = new URL(req.url!, targetUrl);
   const fwdHeaders = forwardingHeaders(req.headers);
   fwdHeaders['host'] = parsedUrl.host;
@@ -824,6 +840,21 @@ function proxyToGoogle(
   nativeSubagent?: NativeSubagentRouting,
   native?: NativeForwarding,
 ): void {
+  if (loadAddonSettings().offlineMode) {
+    log.info(`[Proxy] Offline mode blocked outbound Google request: ${req.url}`);
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        error: {
+          code: 503,
+          status: 'UNAVAILABLE',
+          message:
+            'Offline Mode is enabled: outbound Google Cloud requests are blocked. Select a local loopback model (e.g. Ollama / LM Studio) or disable Offline Mode in Settings.',
+        },
+      }),
+    );
+    return;
+  }
   const generation = req.url!.includes('generateContent') || req.url!.includes('streamGenerateContent');
   const cloudCode = req.url!.includes('v1internal') || req.url!.includes('daily-cloudcode');
   if (!cloudCodeRouting || !cloudCode || !generation) {

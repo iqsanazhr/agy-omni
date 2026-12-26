@@ -181,6 +181,10 @@ const storageAPI = {
   getPresets: (): Promise<ProviderPreset[]> => ipcRenderer.invoke('storage:get-provider-presets'),
   discoverModels: (params: Partial<CustomModelEntry>): Promise<DiscoveryResult> =>
     ipcRenderer.invoke('storage:discover-models', params),
+  getOfflineMode: (): Promise<{ ok?: boolean; offlineMode?: boolean; error?: string }> =>
+    ipcRenderer.invoke('storage:get-offline-mode'),
+  setOfflineMode: (offlineMode: boolean): Promise<{ ok?: boolean; offlineMode?: boolean; error?: string }> =>
+    ipcRenderer.invoke('storage:set-offline-mode', { offlineMode }),
 };
 interface OmniEngineStatus {
   status?: 'stopped' | 'starting' | 'running' | 'reused' | 'error' | string;
@@ -317,6 +321,7 @@ interface OmniSecurityStatus {
   mcp_hardening?: { exposure_mode?: string };
   tunnel?: { active?: boolean; url?: string | null; status?: string };
   loadSafeguard?: OmniLoadStatusSnapshot;
+  offlineMode?: boolean;
   error?: string;
 }
 const omniAPI = {
@@ -3327,8 +3332,41 @@ function bootCustomPreload(): void {
       addModel.id = 'agy-add-model';
       header.append(element('h2', '', 'Custom Models'), addModel);
       const actions = element('div', 'agy-actions');
+      let offlineEnabled = false;
+      const offlineBtn = button(
+        'Offline mode: Off',
+        async () => {
+          const next = !offlineEnabled;
+          const res = await storageAPI.setOfflineMode(next);
+          if (res?.error) throw new Error(res.error);
+          offlineEnabled = Boolean(res?.offlineMode ?? next);
+          offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+          offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+          const mainStatus = document.getElementById('agy-main-status');
+          if (mainStatus) {
+            setStatus(
+              mainStatus,
+              offlineEnabled
+                ? 'Offline Mode enabled — non-loopback cloud requests are blocked; only local models (127.0.0.1 / localhost) are served.'
+                : 'Offline Mode disabled — cloud and local models are both available.',
+            );
+          }
+        },
+      );
+      offlineBtn.id = 'agy-offline-mode-toggle';
+      offlineBtn.setAttribute('aria-pressed', 'false');
+      void storageAPI
+        .getOfflineMode()
+        .then((res) => {
+          if (!offlineBtn.isConnected) return;
+          offlineEnabled = Boolean(res?.offlineMode);
+          offlineBtn.textContent = offlineEnabled ? 'Offline mode: On (Local only)' : 'Offline mode: Off';
+          offlineBtn.setAttribute('aria-pressed', String(offlineEnabled));
+        })
+        .catch(() => {});
       actions.append(
         button('Discover local', discoverLocal),
+        offlineBtn,
         button('Import', () => openImportExport('import')),
         button('Export', () => openImportExport('export')),
         button('Remote gateway', openGateway),
@@ -4832,6 +4870,60 @@ function bootCustomPreload(): void {
     );
     loadCard.append(loadActions);
     frag.append(loadCard);
+
+    // Offline Mode (Local-Only) Card
+    const offlineCard = element('div', 'agy-omni-card');
+    offlineCard.id = 'agy-omni-offline-mode-card';
+    const offlineHead = element('div', 'agy-toolbar');
+    const isOffline = Boolean(sec.offlineMode);
+    const offlineBadge = element('span', 'agy-omni-load-badge', isOffline ? 'Offline (Local Only)' : 'Online');
+    offlineBadge.dataset.level = isOffline ? 'ok' : 'warn';
+    offlineHead.append(element('h3', '', 'Offline Mode (Local-Only Runtime)'), offlineBadge);
+    offlineCard.append(offlineHead);
+
+    const offlineToggleLabel = element('label', 'agy-omni-toggle');
+    offlineToggleLabel.style.marginTop = '8px';
+    const offlineChk = element('input');
+    offlineChk.type = 'checkbox';
+    offlineChk.id = 'agy-omni-offline-mode-chk';
+    offlineChk.checked = isOffline;
+    const offlineDesc = element('div');
+    offlineDesc.append(
+      element('strong', '', 'Strict Local Loopback Only (Block All Cloud Traffic)'),
+      element(
+        'div',
+        'agy-muted',
+        'Serves local models (Ollama, LM Studio, llama.cpp on 127.0.0.1 / localhost) instantly with 0 outbound requests to Google Cloud Code or remote APIs.',
+      ),
+    );
+    offlineToggleLabel.append(offlineChk, offlineDesc);
+    offlineCard.append(offlineToggleLabel);
+
+    const offlineActions = element('div', 'agy-actions');
+    offlineActions.append(
+      button(
+        'Save Offline Mode',
+        async () => {
+          const saved = unwrapOmniPayload<Record<string, unknown>>(
+            await omniAPI.saveRouting({ offlineMode: offlineChk.checked }),
+          );
+          if (saved.ok === false || saved.error) {
+            throw new Error(String(saved.error || 'Failed to save Offline Mode setting.'));
+          }
+          setStatus(
+            status,
+            offlineChk.checked
+              ? 'Offline Mode enabled (local loopback models only).'
+              : 'Offline Mode disabled (cloud & local models active).',
+          );
+          await reload();
+        },
+        status,
+        true,
+      ),
+    );
+    offlineCard.append(offlineActions);
+    frag.append(offlineCard);
 
     // Google ToS Risk & Mitigation Notice
     const notice = element('div', 'agy-omni-notice');

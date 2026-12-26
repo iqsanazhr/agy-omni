@@ -72,6 +72,25 @@ export interface AddonSettings {
   omniHybridCursor?: boolean;
   /** Client-side load pacing, concurrency cap, and normal-usage alert thresholds for OmniSwarm. */
   omniLoadSafeguard?: OmniLoadSafeguardSettings;
+  /** Block all non-loopback outbound requests (Google Cloud Code & cloud APIs) for local-only models. */
+  offlineMode?: boolean;
+}
+
+/** True when a hostname points strictly to the local loopback interface. */
+export function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === '127.0.0.1' || normalized === 'localhost' || normalized === '::1';
+}
+
+/** True when a configured API URL targets a local loopback server (e.g. Ollama, LM Studio, llama.cpp). */
+export function isLoopbackApiUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return ['http:', 'https:'].includes(parsed.protocol) && isLoopbackHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** `@` followed by a letter or digit, then letters, digits, `.`, `_` or `-`. */
@@ -93,6 +112,7 @@ const KNOWN_KEYS = new Set([
   'nativeOverflowModel',
   'omniHybridCursor',
   'omniLoadSafeguard',
+  'offlineMode',
 ]);
 
 export function defaultAddonSettings(): AddonSettings {
@@ -190,6 +210,10 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
   if (record.omniHybridCursor !== undefined) {
     if (typeof record.omniHybridCursor === 'boolean') settings.omniHybridCursor = record.omniHybridCursor;
     else warn(`omniHybridCursor in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
+  }
+  if (record.offlineMode !== undefined) {
+    if (typeof record.offlineMode === 'boolean') settings.offlineMode = record.offlineMode;
+    else warn(`offlineMode in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
   }
   if (record.omniLoadSafeguard !== undefined) {
     const rawGuard = record.omniLoadSafeguard;
