@@ -36,11 +36,15 @@ describe('Offline Mode settings, loopback guards, and IPC persistence', () => {
     expect(isLoopbackApiUrl('not-a-url')).toBe(false);
   });
 
-  it('parses offlineMode boolean cleanly in addon_settings.json', () => {
+  it('parses offlineMode and blockAutoUpdate booleans cleanly in addon_settings.json', () => {
     const warnings: string[] = [];
-    const parsed = parseAddonSettings(JSON.stringify({ offlineMode: true }), (w) => warnings.push(w));
+    const parsed = parseAddonSettings(
+      JSON.stringify({ offlineMode: true, blockAutoUpdate: false }),
+      (w) => warnings.push(w),
+    );
     expect(warnings).toEqual([]);
     expect(parsed.offlineMode).toBe(true);
+    expect(parsed.blockAutoUpdate).toBe(false);
   });
 
   it('toggles and persists offlineMode via storage:get-offline-mode / storage:set-offline-mode', () => {

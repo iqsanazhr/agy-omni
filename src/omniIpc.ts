@@ -142,6 +142,11 @@ function buildAddonSettingsPayload(existing: AddonSettings, incoming: Record<str
     raw.offlineMode = offlineMode;
   }
 
+  const blockAutoUpdate = pick('blockAutoUpdate');
+  if (typeof blockAutoUpdate === 'boolean') {
+    raw.blockAutoUpdate = blockAutoUpdate;
+  }
+
   return raw;
 }
 
@@ -571,6 +576,7 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
         mcpTokenMasked: mcpMasked,
         loadSafeguard,
         offlineMode: Boolean(addonSettings.offlineMode),
+        blockAutoUpdate: addonSettings.blockAutoUpdate !== false,
         ...(!secRes.ok && secRes.error ? { adminError: secRes.error } : {}),
       };
     },

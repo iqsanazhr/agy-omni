@@ -1,8 +1,47 @@
 /** Custom-model integration installed alongside the current vendor desktop runtime. */
 import { app, dialog, session } from 'electron';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { ADDON_SETTINGS_FILE, readAddonSettings } from './addonSettings';
 import { registerCustomModelHandlers } from './customIpc';
 import { getProxyPort, setLanguageServerPortResolver, stopProxy } from './proxy';
 import { startPatchWatch } from './patchWatch';
+
+/**
+ * Freeze vendor electron-updater on patched installations so silent background updates
+ * cannot overwrite app.asar and erase the patch on exit. Controlled by `blockAutoUpdate`
+ * in addon_settings.json (defaults to true).
+ */
+export function applyAutoUpdateGuard(): boolean {
+  try {
+    const primaryPath = path.join(app.getPath('home'), '.gemini', 'antigravity', ADDON_SETTINGS_FILE);
+    const appFallbackPath = path.join(path.dirname(process.execPath), ADDON_SETTINGS_FILE);
+    const resolved = fs.existsSync(primaryPath) || !fs.existsSync(appFallbackPath) ? primaryPath : appFallbackPath;
+    const settings = readAddonSettings(fs, resolved);
+    if (settings.blockAutoUpdate === false) return false;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const updaterMod = require('electron-updater') as {
+      autoUpdater?: {
+        autoDownload: boolean;
+        autoInstallOnAppQuit: boolean;
+        checkForUpdates?: () => Promise<null>;
+        checkForUpdatesAndNotify?: () => Promise<null>;
+        downloadUpdate?: () => Promise<string[]>;
+      };
+    };
+    const au = updaterMod?.autoUpdater;
+    if (!au) return false;
+    au.autoDownload = false;
+    au.autoInstallOnAppQuit = false;
+    au.checkForUpdates = async () => null;
+    au.checkForUpdatesAndNotify = async () => null;
+    au.downloadUpdate = async () => [];
+    console.log('[Model Patch] Update protection active: silent vendor auto-updates are frozen.');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function loadOmniSidecar(): typeof import('./omniSidecar') | null {
   try {
@@ -27,6 +66,7 @@ let installed = false;
 export function install(getLanguageServerPort: () => number): void {
   if (installed) return;
   installed = true;
+  applyAutoUpdateGuard();
   setLanguageServerPortResolver(getLanguageServerPort);
   registerCustomModelHandlers();
 

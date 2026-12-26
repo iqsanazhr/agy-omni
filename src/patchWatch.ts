@@ -109,10 +109,10 @@ export function watchPatchedArchive(options: PatchWatchOptions): void {
   );
 }
 
-/** Starts the watch for this Linux app's own app.asar. */
+/** Starts the watch for this app's own app.asar across Windows, macOS, and Linux. */
 export function startPatchWatch(): void {
   const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
-  if (process.platform !== 'linux' || !resources) return;
+  if (!resources) return;
   // original-fs reads the file on disk; Electron's fs would read the archive it already opened.
   // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
   const fs = require('original-fs') as ArchiveReader;

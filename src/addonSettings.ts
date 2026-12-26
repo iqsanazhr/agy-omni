@@ -80,6 +80,8 @@ export interface AddonSettings {
   omniLoadSafeguard?: OmniLoadSafeguardSettings;
   /** Block all non-loopback outbound requests (Google Cloud Code & cloud APIs) for local-only models. */
   offlineMode?: boolean;
+  /** Prevent vendor electron-updater from silently overwriting the patched app.asar (default true). */
+  blockAutoUpdate?: boolean;
 }
 
 /** True when a hostname points strictly to the local loopback interface. */
@@ -119,6 +121,7 @@ const KNOWN_KEYS = new Set([
   'omniHybridCursor',
   'omniLoadSafeguard',
   'offlineMode',
+  'blockAutoUpdate',
 ]);
 
 export function defaultAddonSettings(): AddonSettings {
@@ -220,6 +223,10 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
   if (record.offlineMode !== undefined) {
     if (typeof record.offlineMode === 'boolean') settings.offlineMode = record.offlineMode;
     else warn(`offlineMode in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
+  }
+  if (record.blockAutoUpdate !== undefined) {
+    if (typeof record.blockAutoUpdate === 'boolean') settings.blockAutoUpdate = record.blockAutoUpdate;
+    else warn(`blockAutoUpdate in ${ADDON_SETTINGS_FILE} must be a boolean; ignoring it`);
   }
   if (record.omniLoadSafeguard !== undefined) {
     const rawGuard = record.omniLoadSafeguard;

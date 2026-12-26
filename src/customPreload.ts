@@ -323,6 +323,7 @@ interface OmniSecurityStatus {
   tunnel?: { active?: boolean; url?: string | null; status?: string };
   loadSafeguard?: OmniLoadStatusSnapshot;
   offlineMode?: boolean;
+  blockAutoUpdate?: boolean;
   error?: string;
 }
 const omniAPI = {
@@ -5036,22 +5037,41 @@ function bootCustomPreload(): void {
     offlineToggleLabel.append(offlineChk, offlineDesc);
     offlineCard.append(offlineToggleLabel);
 
+    const freezeUpdateLabel = element('label', 'agy-omni-toggle');
+    freezeUpdateLabel.style.marginTop = '8px';
+    const freezeUpdateChk = element('input');
+    freezeUpdateChk.type = 'checkbox';
+    freezeUpdateChk.id = 'agy-omni-block-autoupdate-chk';
+    freezeUpdateChk.checked = sec.blockAutoUpdate !== false;
+    const freezeUpdateDesc = element('div');
+    freezeUpdateDesc.append(
+      element('strong', '', 'Freeze Silent AGY Auto-Updates (Patch Protection)'),
+      element(
+        'div',
+        'agy-muted',
+        'Prevents electron-updater from silently overwriting app.asar on quit so your OmniSwarm patch survives Antigravity updates (applies on next launch).',
+      ),
+    );
+    freezeUpdateLabel.append(freezeUpdateChk, freezeUpdateDesc);
+    offlineCard.append(freezeUpdateLabel);
+
     const offlineActions = element('div', 'agy-actions');
     offlineActions.append(
       button(
-        'Save Offline Mode',
+        'Save Runtime Guard',
         async () => {
           const saved = unwrapOmniPayload<Record<string, unknown>>(
-            await omniAPI.saveRouting({ offlineMode: offlineChk.checked }),
+            await omniAPI.saveRouting({
+              offlineMode: offlineChk.checked,
+              blockAutoUpdate: freezeUpdateChk.checked,
+            }),
           );
           if (saved.ok === false || saved.error) {
-            throw new Error(String(saved.error || 'Failed to save Offline Mode setting.'));
+            throw new Error(String(saved.error || 'Failed to save runtime guard settings.'));
           }
           setStatus(
             status,
-            offlineChk.checked
-              ? 'Offline Mode enabled (local loopback models only).'
-              : 'Offline Mode disabled (cloud & local models active).',
+            `${offlineChk.checked ? 'Offline Mode ON' : 'Offline Mode OFF'} · ${freezeUpdateChk.checked ? 'Auto-Update Freeze ON' : 'Auto-Update Freeze OFF'}.`,
           );
           await reload();
         },
