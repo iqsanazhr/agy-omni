@@ -645,8 +645,26 @@ function forwardCloudCodeCatalog(
 ): void {
   if (loadAddonSettings().offlineMode) {
     log.info('[Proxy] Offline mode active: serving local loopback model catalog only (0 upstream requests).');
+    const catalog = customCloudCodeCatalog({
+      models: {},
+      agentModelSorts: [{ displayName: 'Recommended', groups: [{ modelIds: [] }] }],
+    });
+    const modelsMap =
+      catalog.models && typeof catalog.models === 'object'
+        ? (catalog.models as Record<string, Record<string, unknown>>)
+        : {};
+    const modelKeys = Object.keys(modelsMap);
+    if (modelKeys.length > 0) {
+      catalog.defaultAgentModelId = modelKeys[0];
+      catalog.commandModelIds = modelKeys;
+      for (const key of modelKeys) {
+        if (modelsMap[key] && !modelsMap[key].quotaInfo) {
+          modelsMap[key].quotaInfo = { remainingFraction: 1 };
+        }
+      }
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(customCloudCodeCatalog({})));
+    res.end(JSON.stringify(catalog));
     return;
   }
   const parsedUrl = new URL(req.url!, targetUrl);
@@ -749,7 +767,7 @@ function forwardCloudCodeExperiments(
   roleIds: OrchestratorRoleIds,
 ): void {
   if (loadAddonSettings().offlineMode) {
-    const merged = mergeOrchestratorModelRoles({}, roleIds);
+    const merged = mergeOrchestratorModelRoles({ flags: [] }, roleIds);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(merged.payload));
     return;
