@@ -71,6 +71,7 @@ describe('REQUIRED_BUILD_FILES for OmniSwarm integration', () => {
     expect(REQUIRED_BUILD_FILES).toContain('omniSidecar.js');
     expect(REQUIRED_BUILD_FILES).toContain('omniBootstrap.js');
     expect(REQUIRED_BUILD_FILES).toContain('omniIpc.js');
+    expect(REQUIRED_BUILD_FILES).toContain('proxy/omniLoadGuard.js');
   });
 });
 

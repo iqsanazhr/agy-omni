@@ -47,6 +47,7 @@ export const REQUIRED_BUILD_FILES = [
   'proxy/registry.js',
   'proxy/shared.js',
   'proxy/customRequest.js',
+  'proxy/omniLoadGuard.js',
   'proxy/reasoningReplay.js',
   'proxy/artifactMetadata.js',
   'proxy/googlePoolFailover.js',
