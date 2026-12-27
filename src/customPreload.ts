@@ -107,6 +107,7 @@ interface OmniSwarmRealtimeQuota {
 }
 interface OmniSwarmQuotaAccount {
   id: string;
+  provider?: string;
   label?: string;
   tier?: string;
   enabled?: boolean;
@@ -4090,19 +4091,86 @@ function bootCustomPreload(): void {
 
     const frag = document.createDocumentFragment();
     const toolbar = element('div', 'agy-toolbar');
-    toolbar.append(element('h3', '', `Gemini Accounts (${accounts.length})`));
+    toolbar.append(element('h3', '', `Connected Accounts (${accounts.length})`));
     const actions = element('div', 'agy-actions');
     actions.style.margin = '0';
     const reload = async () => renderOmniAccountsTab(body, status, omniTabRenderVersion);
+
+    let selectedProvider: 'gemini' | 'openai' | 'muse' = 'gemini';
+    const pickerWrap = element('div', 'agy-omni-acc-row');
+    pickerWrap.hidden = true;
+    pickerWrap.style.flexDirection = 'column';
+    pickerWrap.style.alignItems = 'stretch';
+    pickerWrap.style.gap = '8px';
+    pickerWrap.append(element('strong', '', 'Pilih Provider Sebelum Login'));
+    const provGrid = element('div');
+    provGrid.style.display = 'grid';
+    provGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    provGrid.style.gap = '6px';
+    const provButtons: Array<{ id: 'gemini' | 'openai' | 'muse'; el: HTMLButtonElement; color: string }> = [];
+    const provDefs: Array<{ id: 'gemini' | 'openai' | 'muse'; label: string; color: string }> = [
+      { id: 'gemini', label: 'Gemini · gemini.google.com', color: '#2563EB' },
+      { id: 'openai', label: 'OpenAI · chatgpt.com', color: '#10A37F' },
+      { id: 'muse', label: 'Muse.ai · muse.ai', color: '#7C3AED' },
+    ];
+    const updateProvButtons = () => {
+      for (const item of provButtons) {
+        item.el.style.borderColor = item.id === selectedProvider ? item.color : '';
+        item.el.style.fontWeight = item.id === selectedProvider ? '600' : '400';
+      }
+    };
+    for (const def of provDefs) {
+      const b = button(def.label, () => {
+        selectedProvider = def.id;
+        updateProvButtons();
+      });
+      provButtons.push({ id: def.id, el: b, color: def.color });
+      provGrid.append(b);
+    }
+    updateProvButtons();
+    const labelInput = document.createElement('input');
+    labelInput.type = 'text';
+    labelInput.className = 'agy-input';
+    labelInput.placeholder = 'Label akun opsional (mis. OpenAI Personal / Muse Utama)';
+    const pickerActions = element('div', 'agy-actions');
+    pickerActions.style.margin = '0';
+    pickerActions.style.justifyContent = 'flex-end';
+    pickerActions.append(
+      button('Batal', () => {
+        pickerWrap.hidden = true;
+      }),
+      button(
+        'Lanjut Login Browser',
+        async () => {
+          const prov = selectedProvider;
+          const label = labelInput.value.trim();
+          setStatus(status, `Opening isolated browser login for ${prov.toUpperCase()}…`);
+          const out = unwrapOmniPayload<Record<string, unknown>>(
+            await omniAPI.loginAccount({
+              provider: prov,
+              new_account: true,
+              ...(label ? { label } : {}),
+            }),
+          );
+          if (out.error || out.ok === false) {
+            setStatus(status, String(out.error || `Browser login (${prov}) failed.`), true);
+          } else {
+            pickerWrap.hidden = true;
+            setStatus(status, `New ${prov.toUpperCase()} account added via browser login.`);
+          }
+          await reload();
+        },
+        status,
+        true,
+      ),
+    );
+    pickerWrap.append(provGrid, labelInput, pickerActions);
+
     actions.append(
       button(
         'Login via Browser',
-        async () => {
-          setStatus(status, 'Opening isolated browser login for new account…');
-          const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.loginAccount({ new_account: true }));
-          if (out.error || out.ok === false) setStatus(status, String(out.error || 'Browser login failed.'), true);
-          else setStatus(status, 'New Gemini account added via browser login.');
-          await reload();
+        () => {
+          pickerWrap.hidden = !pickerWrap.hidden;
         },
         status,
         true,
@@ -4121,7 +4189,7 @@ function bootCustomPreload(): void {
       button('Refresh', reload, status),
     );
     toolbar.append(actions);
-    frag.append(toolbar);
+    frag.append(toolbar, pickerWrap);
 
     if (res.error) {
       frag.append(element('div', 'agy-status agy-error', String(res.error)));
@@ -4139,8 +4207,17 @@ function bootCustomPreload(): void {
         row.dataset.accountId = acc.id;
         const info = element('div', 'agy-omni-acc-meta');
         const headLine = element('div', 'agy-omni-acc-head-row');
+        const accProv = String((acc as { provider?: string }).provider || 'gemini').toLowerCase();
+        const provBadge = element(
+          'span',
+          'agy-pool-badge agy-omni-tier-badge',
+          accProv === 'openai' ? 'OPENAI' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
+        );
+        provBadge.style.background = accProv === 'openai' ? '#10A37F' : accProv === 'muse' ? '#7C3AED' : '#2563EB';
+        provBadge.style.color = '#fff';
         headLine.append(
           createOmniAccountNameEl(acc.label, acc.email, acc.id),
+          provBadge,
           createOmniTierBadge(acc.realtime_quota?.subscription_tier, acc.tier, acc.label),
         );
         info.append(headLine);
@@ -4186,7 +4263,10 @@ function bootCustomPreload(): void {
             async () => {
               setStatus(status, `Opening browser re-login for ${acc.label || acc.id}…`);
               const out = unwrapOmniPayload<Record<string, unknown>>(
-                await omniAPI.loginAccount({ account_id: acc.id }),
+                await omniAPI.loginAccount({
+                  account_id: acc.id,
+                  provider: (acc as { provider?: string }).provider || 'gemini',
+                }),
               );
               if (out.error || out.ok === false) {
                 setStatus(status, String(out.error || 'Browser re-login failed.'), true);
