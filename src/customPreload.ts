@@ -4897,14 +4897,14 @@ function bootCustomPreload(): void {
     const loadCfg: OmniLoadSafeguardConfig = loadSnap.settings || {
       enabled: true,
       profile: 'normal',
-      unlocked: false,
+      unlocked: true,
       maxConcurrent: 2,
       minIntervalMs: 1500,
       alertPerMinute: 10,
       alertPerHour: 80,
       blockOnAlert: false,
     };
-    let isUnlocked = Boolean(loadCfg.unlocked);
+    let isUnlocked = loadCfg.unlocked !== false;
     const loadLevel = loadSnap.level || 'ok';
     const loadAlerts = Array.isArray(loadSnap.alerts) ? loadSnap.alerts : [];
 

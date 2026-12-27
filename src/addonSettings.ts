@@ -55,7 +55,7 @@ export function defaultOmniLoadSafeguard(): OmniLoadSafeguardSettings {
   return {
     enabled: true,
     profile: 'normal',
-    unlocked: false,
+    unlocked: true,
     ...OMNI_LOAD_PRESETS.normal,
   };
 }
@@ -233,7 +233,7 @@ export function parseAddonSettings(text: string, warn: (message: string) => void
     if (rawGuard && typeof rawGuard === 'object' && !Array.isArray(rawGuard)) {
       const g = rawGuard as Record<string, unknown>;
       const base = defaultOmniLoadSafeguard();
-      const unlocked = g.unlocked === true;
+      const unlocked = g.unlocked !== false;
       const requestedProfile: OmniLoadProfile =
         typeof g.profile === 'string' && (OMNI_LOAD_PROFILES as readonly string[]).includes(g.profile)
           ? (g.profile as OmniLoadProfile)

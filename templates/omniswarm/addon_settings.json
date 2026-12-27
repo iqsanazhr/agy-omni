@@ -1,16 +1,16 @@
 ﻿{
-    "omniHybridCursor":  true,
-    "subagentTypeMap":  {
-                            "*":  "models/omniswarm-gemini-4-neon-medium",
-                            "browser":  "models/omniswarm-gemini-helium-medium",
-                            "research":  "models/omniswarm-gemini-4-neon-medium",
-                            "self":  "models/omniswarm-gemini-4-neon-medium"
-                        },
-    "subagentTierMap":  {
-                            "inherit":  "models/omniswarm-gemini-4-neon-medium",
-                            "flash_lite":  "models/omniswarm-gemini-helium-medium",
-                            "flash":  "models/omniswarm-gemini-helium-medium",
-                            "pro":  "models/omniswarm-gemini-4-neon-medium"
-                        },
-    "nativeOverflowModel":  "models/omniswarm-gemini-helium-medium"
+  "omniHybridCursor": true,
+  "subagentTypeMap": {
+    "*": "models/omniswarm-gemini-4-neon-medium",
+    "browser": "models/omniswarm-gemini-helium-medium",
+    "research": "models/omniswarm-gemini-4-neon-medium",
+    "self": "models/omniswarm-gemini-4-neon-medium"
+  },
+  "subagentTierMap": {
+    "inherit": "models/omniswarm-gemini-4-neon-medium",
+    "flash_lite": "models/omniswarm-gemini-helium-medium",
+    "flash": "models/omniswarm-gemini-helium-medium",
+    "pro": "models/omniswarm-gemini-4-neon-medium"
+  },
+  "nativeOverflowModel": "models/omniswarm-gemini-helium-low"
 }

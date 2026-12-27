@@ -36,7 +36,17 @@ export class OmniLoadSafeguardError extends Error {
   }
 }
 
+export type OmniLoadPriority = 'interactive' | 'background';
+
+export interface OmniLoadAcquireOptions {
+  /** Skip minIntervalMs sleep and burst counter increment for retry/fallback attempts. */
+  isRetry?: boolean;
+  /** Interactive user turns queue ahead of background/overflow turns when slots are saturated. */
+  priority?: OmniLoadPriority;
+}
+
 interface Waiter {
+  priority: OmniLoadPriority;
   resolve: () => void;
   reject: (error: Error) => void;
   cleanup: () => void;
@@ -72,7 +82,7 @@ function countSince(now: number, windowMs: number): number {
 export function resolveOmniLoadSettings(input?: Partial<OmniLoadSafeguardSettings>): OmniLoadSafeguardSettings {
   const base = defaultOmniLoadSafeguard();
   if (!input) return base;
-  const unlocked = input.unlocked === true;
+  const unlocked = input.unlocked !== false;
   return {
     enabled: unlocked ? (typeof input.enabled === 'boolean' ? input.enabled : base.enabled) : true,
     profile: !unlocked && input.profile === 'custom' ? 'normal' : (input.profile ?? base.profile),
@@ -171,7 +181,7 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-function waitForConcurrencySlot(signal?: AbortSignal): Promise<void> {
+function waitForConcurrencySlot(priority: OmniLoadPriority, signal?: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error('Aborted while waiting for concurrency slot'));
@@ -183,6 +193,7 @@ function waitForConcurrencySlot(signal?: AbortSignal): Promise<void> {
       reject(new Error('Aborted while waiting for concurrency slot'));
     };
     const entry: Waiter = {
+      priority,
       resolve: () => {
         signal?.removeEventListener('abort', onAbort);
         resolve();
@@ -196,7 +207,13 @@ function waitForConcurrencySlot(signal?: AbortSignal): Promise<void> {
       },
     };
     signal?.addEventListener('abort', onAbort, { once: true });
-    waiters.push(entry);
+    if (priority === 'interactive') {
+      const firstBg = waiters.findIndex((w) => w.priority === 'background');
+      if (firstBg >= 0) waiters.splice(firstBg, 0, entry);
+      else waiters.push(entry);
+    } else {
+      waiters.push(entry);
+    }
   });
 }
 
@@ -211,12 +228,15 @@ function releaseSlot(): void {
 export async function acquireOmniLoadSlot(
   input?: Partial<OmniLoadSafeguardSettings>,
   signal?: AbortSignal,
+  options: OmniLoadAcquireOptions = {},
 ): Promise<{ release: () => void; snapshot: OmniLoadSnapshot }> {
   const settings = resolveOmniLoadSettings(input);
+  const isRetry = options.isRetry === true;
+  const priority: OmniLoadPriority = options.priority ?? 'interactive';
   const now = Date.now();
   pruneOldTimestamps(now);
 
-  if (settings.enabled && settings.blockOnAlert) {
+  if (settings.enabled && settings.blockOnAlert && !isRetry) {
     const pre = getOmniLoadSnapshot(settings, now);
     if (pre.lastMinuteCount >= settings.alertPerMinute || pre.lastHourCount >= settings.alertPerHour) {
       blockedCount += 1;
@@ -236,7 +256,7 @@ export async function acquireOmniLoadSlot(
   if (settings.enabled) {
     while (inFlight >= settings.maxConcurrent) {
       throttledCount += 1;
-      await waitForConcurrencySlot(signal);
+      await waitForConcurrencySlot(priority, signal);
     }
   }
 
@@ -249,7 +269,7 @@ export async function acquireOmniLoadSlot(
   };
 
   try {
-    if (settings.enabled && settings.minIntervalMs > 0 && lastDispatchAt > 0) {
+    if (settings.enabled && !isRetry && settings.minIntervalMs > 0 && lastDispatchAt > 0) {
       const elapsed = Date.now() - lastDispatchAt;
       if (elapsed < settings.minIntervalMs) {
         throttledCount += 1;
@@ -257,9 +277,11 @@ export async function acquireOmniLoadSlot(
       }
     }
     const dispatchedAt = Date.now();
-    lastDispatchAt = dispatchedAt;
-    requestTimestamps.push(dispatchedAt);
-    pruneOldTimestamps(dispatchedAt);
+    if (!isRetry) {
+      lastDispatchAt = dispatchedAt;
+      requestTimestamps.push(dispatchedAt);
+      pruneOldTimestamps(dispatchedAt);
+    }
     return {
       release,
       snapshot: getOmniLoadSnapshot(settings, dispatchedAt),

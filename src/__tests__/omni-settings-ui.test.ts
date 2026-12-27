@@ -254,11 +254,12 @@ describe('Omni System native Settings UI', () => {
     expect(panel?.textContent).toContain('http2-curl-impersonate');
     expect(panel?.textContent).toContain('Five Hour Limit Remaining');
     expect(panel?.textContent).toContain('Weekly Limit Remaining');
-    // Quota account header displays only 1 tier badge (Free/Plus/Pro/Ultra)
+    // Quota account header displays provider badge + tier badge (Free/Plus/Pro/Ultra)
     const overviewAccHead = panel!.querySelector('.agy-omni-quota-acc-head')!;
     const overviewBadges = overviewAccHead.querySelectorAll('.agy-pool-badge');
-    expect(overviewBadges).toHaveLength(1);
-    expect(overviewBadges[0].textContent).toBe('Pro');
+    expect(overviewBadges).toHaveLength(2);
+    expect(overviewBadges[0].textContent).toBe('GEMINI');
+    expect(overviewBadges[1].textContent).toBe('Pro');
 
     // Trigger Restart Engine, Run Doctor, and Refresh Quota
     const buttons = Array.from(panel!.querySelectorAll<HTMLButtonElement>('button'));
@@ -317,21 +318,24 @@ describe('Omni System native Settings UI', () => {
     expect(invoke).toHaveBeenCalledWith('omni:accounts-list');
     expect(panel.textContent).toContain('Primary Pro');
     expect(panel.textContent).toContain('Cooldown 45s');
-    // Strictly 1 single right-aligned tier badge on the account header row (no extra active/status pill)
+    // Provider badge + normalized tier badge on the account header row
     const accHeadRow = panel.querySelector('.agy-omni-acc-head-row')!;
     const accHeadBadges = accHeadRow.querySelectorAll('.agy-pool-badge');
-    expect(accHeadBadges).toHaveLength(1);
-    expect(accHeadBadges[0].textContent).toBe('Pro');
+    expect(accHeadBadges).toHaveLength(2);
+    expect(accHeadBadges[0].textContent).toBe('GEMINI');
+    expect(accHeadBadges[1].textContent).toBe('Pro');
 
     const accBtn = (label: string) =>
       Array.from(panel.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === label)!;
     accBtn('Login via Browser').click();
+    await flushMicrotasks(4);
+    accBtn('Lanjut Login Browser').click();
     await flushMicrotasks(8);
-    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { new_account: true });
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { provider: 'gemini', new_account: true });
 
     accBtn('Re-login').click();
     await flushMicrotasks(8);
-    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { account_id: 'acc-1' });
+    expect(invoke).toHaveBeenCalledWith('omni:accounts-login', { account_id: 'acc-1', provider: 'gemini' });
 
     accBtn('Verify All').click();
     await flushMicrotasks(8);
@@ -574,8 +578,9 @@ describe('Omni System native Settings UI', () => {
 
     const tierTexts = heads.map((h) => {
       const badges = h.querySelectorAll('.agy-pool-badge');
-      expect(badges).toHaveLength(1);
-      return badges[0].textContent;
+      expect(badges).toHaveLength(2);
+      expect(badges[0].textContent).toBe('GEMINI');
+      return badges[1].textContent;
     });
     expect(tierTexts).toEqual(['Pro', 'Plus', 'Ultra', 'Free']);
   });
@@ -622,6 +627,7 @@ describe('Omni System native Settings UI', () => {
             settings: {
               enabled: true,
               profile: 'normal',
+              unlocked: false,
               maxConcurrent: 2,
               minIntervalMs: 1500,
               alertPerMinute: 10,

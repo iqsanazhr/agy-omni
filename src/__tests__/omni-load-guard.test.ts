@@ -75,6 +75,73 @@ describe('omniLoadSafeguard settings & runtime guard', () => {
       alertPerHour: 500,
       blockOnAlert: false,
     });
+
+    const omittedUnlock = parseAddonSettings(
+      JSON.stringify({
+        omniLoadSafeguard: {
+          enabled: true,
+          profile: 'custom',
+          maxConcurrent: 4,
+          minIntervalMs: 500,
+          alertPerMinute: 25,
+          alertPerHour: 150,
+          blockOnAlert: false,
+        },
+      }),
+      (w) => warnings.push(w),
+    );
+    expect(warnings).toEqual([]);
+    expect(omittedUnlock.omniLoadSafeguard).toEqual({
+      enabled: true,
+      profile: 'custom',
+      unlocked: true,
+      maxConcurrent: 4,
+      minIntervalMs: 500,
+      alertPerMinute: 25,
+      alertPerHour: 150,
+      blockOnAlert: false,
+    });
+  });
+
+  it('prioritizes interactive turns ahead of background turns and skips retry pacing/double-count', async () => {
+    const cfg = {
+      enabled: true,
+      profile: 'custom' as const,
+      unlocked: true,
+      maxConcurrent: 1,
+      minIntervalMs: 2500,
+      alertPerMinute: 20,
+      alertPerHour: 100,
+      blockOnAlert: false,
+    };
+
+    const order: string[] = [];
+    const active = await acquireOmniLoadSlot(cfg, undefined, { priority: 'background' });
+    expect(getOmniLoadSnapshot(cfg).lastMinuteCount).toBe(1);
+
+    const bgQueued = acquireOmniLoadSlot(cfg, undefined, { priority: 'background', isRetry: true }).then((slot) => {
+      order.push('background');
+      return slot;
+    });
+    const interactiveQueued = acquireOmniLoadSlot(cfg, undefined, { priority: 'interactive', isRetry: true }).then(
+      (slot) => {
+        order.push('interactive');
+        return slot;
+      },
+    );
+
+    await Promise.resolve();
+    active.release();
+    const t0 = Date.now();
+    const sInteractive = await interactiveQueued;
+    expect(Date.now() - t0).toBeLessThan(1000);
+    sInteractive.release();
+    const sBg = await bgQueued;
+    sBg.release();
+
+    expect(order).toEqual(['interactive', 'background']);
+    // Retry attempts must not inflate the rolling 1-minute burst count
+    expect(getOmniLoadSnapshot(cfg).lastMinuteCount).toBe(1);
   });
 
   it('transitions from ok -> warn -> critical as rolling request counts cross normal thresholds', async () => {

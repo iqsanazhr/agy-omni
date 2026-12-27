@@ -516,8 +516,15 @@ export async function runCustomModelRequest(
               headers['x-omni-use-cursor'] = '1';
             }
             const loadGuardSettings = routing.omniLoadSafeguard ?? loadedAddonSettings.omniLoadSafeguard;
+            const loadPriority =
+              routing.overflowFrom || (prepared.context.scope && prepared.context.scope !== 'root')
+                ? 'background'
+                : 'interactive';
             try {
-              const slot = await acquireOmniLoadSlot(loadGuardSettings, signal);
+              const slot = await acquireOmniLoadSlot(loadGuardSettings, signal, {
+                isRetry: attempt > 0 || modelIndex > 0,
+                priority: loadPriority,
+              });
               omniLoadRelease = slot.release;
               if (slot.snapshot.level !== 'ok' && slot.snapshot.alerts.length) {
                 console.warn(
