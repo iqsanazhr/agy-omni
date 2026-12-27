@@ -127,7 +127,32 @@ const OMNISWARM_LOGO_URL =
   'data:image/png;base64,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';
 const isOmniSwarmLabel = (text: string) => /omniswarm/i.test(text);
 const isChatGptLabel = (text: string) =>
-  !isOmniSwarmLabel(text) && /\b(?:gpt(?:[- ]?\d|\b)|chatgpt|openai|codex)\b/i.test(text);
+  /\b(?:gpt(?:[- ]?\d|\b)|chatgpt|openai|codex)\b/i.test(text);
+const isMuseLabel = (text: string) =>
+  /\b(?:muse(?:[- ]?\d|\b)|meta[- ]?hatch|atlas)\b/i.test(text);
+const MUSE_LOGO_PATH_D =
+  'M12 2.2l1.85 5.65c.46 1.4 1.56 2.5 2.96 2.96L22.46 12.66l-5.65 1.85a4.6 4.6 0 0 0-2.96 2.96L12 23.12l-1.85-5.65a4.6 4.6 0 0 0-2.96-2.96L1.54 12.66l5.65-1.85a4.6 4.6 0 0 0 2.96-2.96L12 2.2z';
+function createMuseLogo(size = 15): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', '#7C3AED');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'agy-muse-logo');
+  svg.style.width = `${size}px`;
+  svg.style.height = `${size}px`;
+  svg.style.display = 'inline-block';
+  svg.style.flexShrink = '0';
+  svg.style.marginRight = '6px';
+  svg.style.verticalAlign = 'middle';
+  svg.dataset.agyMuseLogo = '1';
+  const pathEl = document.createElementNS(ns, 'path');
+  pathEl.setAttribute('d', MUSE_LOGO_PATH_D);
+  svg.appendChild(pathEl);
+  return svg;
+}
 const CHATGPT_LOGO_PATH_D =
   'M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.493zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zM2.34 7.896a4.485 4.485 0 0 1 2.366-1.973V11.6a.766.766 0 0 0 .388.676l5.815 3.355-2.02 1.168a.076.076 0 0 1-.071 0l-4.83-2.786A4.504 4.504 0 0 1 2.34 7.896zm16.597 3.855l-5.833-3.387L15.119 7.2a.076.076 0 0 1 .071 0l4.83 2.791a4.494 4.494 0 0 1-.676 8.105v-5.678a.79.79 0 0 0-.407-.667zm2.01-3.023l-.141-.085-4.774-2.782a.776.776 0 0 0-.785 0L9.409 9.23V6.897a.066.066 0 0 1 .028-.061l4.83-2.787a4.5 4.5 0 0 1 6.68 4.66zm-12.64 4.135l-2.02-1.164a.08.08 0 0 1-.038-.057V6.075a4.5 4.5 0 0 1 7.375-3.453l-.142.08L8.704 5.46a.795.795 0 0 0-.393.681zm1.097-2.365l2.602-1.5 2.607 1.5v2.999l-2.597 1.5-2.607-1.5z';
 function createChatGptLogo(size = 15): SVGSVGElement {
@@ -3610,13 +3635,17 @@ function bootCustomPreload(): void {
   function decorateModelPickerRow(node: HTMLElement): void {
     const label = (node.textContent || '').trim();
     if (!label || label.length > 140 || node.querySelector('h1,h2,h3,textarea,input')) return;
-    if (isOmniSwarmLabel(label)) {
-      if (!node.querySelector('[data-agy-omni-logo="1"]')) {
-        insertPickerRowLogo(node, createOmniSwarmLogo(16), isOmniSwarmLabel);
-      }
-    } else if (isChatGptLabel(label)) {
+    if (isChatGptLabel(label)) {
       if (!node.querySelector('[data-agy-chatgpt-logo="1"]')) {
         insertPickerRowLogo(node, createChatGptLogo(15), isChatGptLabel);
+      }
+    } else if (isMuseLabel(label)) {
+      if (!node.querySelector('[data-agy-muse-logo="1"]')) {
+        insertPickerRowLogo(node, createMuseLogo(15), isMuseLabel);
+      }
+    } else if (isOmniSwarmLabel(label)) {
+      if (!node.querySelector('[data-agy-omni-logo="1"]')) {
+        insertPickerRowLogo(node, createOmniSwarmLogo(16), isOmniSwarmLabel);
       }
     }
   }
@@ -3654,9 +3683,35 @@ function bootCustomPreload(): void {
       const label = (btn.textContent || '').trim();
       const existingOmni = btn.querySelector<HTMLElement>('[data-agy-omni-composer-logo="1"]');
       const existingGpt = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-chatgpt-composer-logo="1"]');
+      const existingMuse = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-muse-composer-logo="1"]');
       const canDecorate = label.length < 100 && !btn.querySelector('h1,h2,h3,p,textarea,input');
-      if (isOmniSwarmLabel(label) && canDecorate) {
+      if (isChatGptLabel(label) && canDecorate) {
+        if (existingOmni) existingOmni.remove();
+        if (existingMuse) existingMuse.remove();
+        if (!existingGpt) {
+          const icon = createChatGptLogo(13);
+          icon.dataset.agyChatgptComposerLogo = '1';
+          const textTarget = Array.from(btn.querySelectorAll<HTMLElement>('span,div')).find(
+            (el) => !el.children.length && isChatGptLabel(el.textContent || ''),
+          );
+          if (textTarget) textTarget.insertAdjacentElement('beforebegin', icon);
+          else btn.insertAdjacentElement('afterbegin', icon);
+        }
+      } else if (isMuseLabel(label) && canDecorate) {
+        if (existingOmni) existingOmni.remove();
         if (existingGpt) existingGpt.remove();
+        if (!existingMuse) {
+          const icon = createMuseLogo(13);
+          icon.dataset.agyMuseComposerLogo = '1';
+          const textTarget = Array.from(btn.querySelectorAll<HTMLElement>('span,div')).find(
+            (el) => !el.children.length && isMuseLabel(el.textContent || ''),
+          );
+          if (textTarget) textTarget.insertAdjacentElement('beforebegin', icon);
+          else btn.insertAdjacentElement('afterbegin', icon);
+        }
+      } else if (isOmniSwarmLabel(label) && canDecorate) {
+        if (existingGpt) existingGpt.remove();
+        if (existingMuse) existingMuse.remove();
         if (!existingOmni) {
           const img = createOmniSwarmLogo(14);
           img.style.width = '14px';
@@ -3668,20 +3723,10 @@ function bootCustomPreload(): void {
           if (textTarget) textTarget.insertAdjacentElement('beforebegin', img);
           else btn.insertAdjacentElement('afterbegin', img);
         }
-      } else if (isChatGptLabel(label) && canDecorate) {
-        if (existingOmni) existingOmni.remove();
-        if (!existingGpt) {
-          const icon = createChatGptLogo(13);
-          icon.dataset.agyChatgptComposerLogo = '1';
-          const textTarget = Array.from(btn.querySelectorAll<HTMLElement>('span,div')).find(
-            (el) => !el.children.length && isChatGptLabel(el.textContent || ''),
-          );
-          if (textTarget) textTarget.insertAdjacentElement('beforebegin', icon);
-          else btn.insertAdjacentElement('afterbegin', icon);
-        }
       } else {
         if (existingOmni) existingOmni.remove();
         if (existingGpt) existingGpt.remove();
+        if (existingMuse) existingMuse.remove();
       }
     }
   }
