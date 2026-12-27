@@ -130,8 +130,31 @@ const isChatGptLabel = (text: string) =>
   /\b(?:gpt(?:[- ]?\d|\b)|chatgpt|openai|codex)\b/i.test(text);
 const isMuseLabel = (text: string) =>
   /\b(?:muse(?:[- ]?\d|\b)|meta[- ]?hatch|atlas)\b/i.test(text);
+const GEMINI_LOGO_PATH_D =
+  'M12 1.5c.8 6.2 4.3 9.7 10.5 10.5-6.2.8-9.7 4.3-10.5 10.5-.8-6.2-4.3-9.7-10.5-10.5 6.2-.8 9.7-4.3 10.5-10.5z';
 const MUSE_LOGO_PATH_D =
-  'M12 2.2l1.85 5.65c.46 1.4 1.56 2.5 2.96 2.96L22.46 12.66l-5.65 1.85a4.6 4.6 0 0 0-2.96 2.96L12 23.12l-1.85-5.65a4.6 4.6 0 0 0-2.96-2.96L1.54 12.66l5.65-1.85a4.6 4.6 0 0 0 2.96-2.96L12 2.2z';
+  'M9.5 2.5L11.4 8l5.5 1.9L11.4 11.8 9.5 17.3 7.6 11.8 2.1 9.9 7.6 8 9.5 2.5zM18.5 13l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z';
+function createGeminiLogo(size = 15): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', '#2563EB');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'agy-gemini-logo');
+  svg.style.width = `${size}px`;
+  svg.style.height = `${size}px`;
+  svg.style.display = 'inline-block';
+  svg.style.flexShrink = '0';
+  svg.style.marginRight = '6px';
+  svg.style.verticalAlign = 'middle';
+  svg.dataset.agyGeminiLogo = '1';
+  const pathEl = document.createElementNS(ns, 'path');
+  pathEl.setAttribute('d', GEMINI_LOGO_PATH_D);
+  svg.appendChild(pathEl);
+  return svg;
+}
 function createMuseLogo(size = 15): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -3633,20 +3656,24 @@ function bootCustomPreload(): void {
     target.insertAdjacentElement(target === node ? 'afterbegin' : 'beforebegin', icon);
   }
   function decorateModelPickerRow(node: HTMLElement): void {
+    if (node.closest('#agy-modal-overlay, #agy-custom-models-section, #agy-omni-system-panel, [data-agy-no-auto-logo="1"]')) {
+      return;
+    }
     const label = (node.textContent || '').trim();
     if (!label || label.length > 140 || node.querySelector('h1,h2,h3,textarea,input')) return;
+    if (
+      node.querySelector(
+        '[data-agy-chatgpt-logo="1"], [data-agy-muse-logo="1"], [data-agy-gemini-logo="1"], [data-agy-omni-logo="1"], [data-agy-chatgpt-composer-logo="1"], [data-agy-muse-composer-logo="1"], [data-agy-omni-composer-logo="1"]',
+      )
+    ) {
+      return;
+    }
     if (isChatGptLabel(label)) {
-      if (!node.querySelector('[data-agy-chatgpt-logo="1"]')) {
-        insertPickerRowLogo(node, createChatGptLogo(15), isChatGptLabel);
-      }
+      insertPickerRowLogo(node, createChatGptLogo(15), isChatGptLabel);
     } else if (isMuseLabel(label)) {
-      if (!node.querySelector('[data-agy-muse-logo="1"]')) {
-        insertPickerRowLogo(node, createMuseLogo(15), isMuseLabel);
-      }
+      insertPickerRowLogo(node, createMuseLogo(15), isMuseLabel);
     } else if (isOmniSwarmLabel(label)) {
-      if (!node.querySelector('[data-agy-omni-logo="1"]')) {
-        insertPickerRowLogo(node, createOmniSwarmLogo(16), isOmniSwarmLabel);
-      }
+      insertPickerRowLogo(node, createOmniSwarmLogo(16), isOmniSwarmLabel);
     }
   }
   function decorateAllModelPickerLogos(): void {
@@ -3665,7 +3692,7 @@ function bootCustomPreload(): void {
       ).filter(
         (node) =>
           !node.parentElement?.closest('[role="menuitem"], [role="menuitemradio"], [role="option"]') &&
-          !node.closest('.agy-model-search-box') &&
+          !node.closest('#agy-modal-overlay, #agy-custom-models-section, #agy-omni-system-panel, [data-agy-no-auto-logo="1"], .agy-model-search-box') &&
           !/^View\s+Usage/i.test(node.textContent?.trim() || ''),
       );
       for (const row of rows) {
@@ -3679,7 +3706,16 @@ function bootCustomPreload(): void {
       'button,[role="button"],[aria-haspopup="menu"],[aria-haspopup="listbox"]',
     );
     for (const btn of buttons) {
-      if (btn.closest('#agy-custom-models-section,#agy-modal-overlay,[role="menu"],[role="listbox"]')) continue;
+      if (
+        btn.closest('#agy-custom-models-section,#agy-modal-overlay,#agy-omni-system-panel,[data-agy-no-auto-logo="1"],[role="menu"],[role="listbox"]')
+      ) {
+        continue;
+      }
+      if (
+        btn.querySelector('[data-agy-chatgpt-logo="1"]:not([data-agy-chatgpt-composer-logo="1"]),[data-agy-muse-logo="1"]:not([data-agy-muse-composer-logo="1"]),[data-agy-gemini-logo="1"],[data-agy-omni-logo="1"]:not([data-agy-omni-composer-logo="1"])')
+      ) {
+        continue;
+      }
       const label = (btn.textContent || '').trim();
       const existingOmni = btn.querySelector<HTMLElement>('[data-agy-omni-composer-logo="1"]');
       const existingGpt = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-chatgpt-composer-logo="1"]');
@@ -4162,10 +4198,24 @@ function bootCustomPreload(): void {
     provGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
     provGrid.style.gap = '6px';
     const provButtons: Array<{ id: 'gemini' | 'openai' | 'muse'; el: HTMLButtonElement; color: string }> = [];
-    const provDefs: Array<{ id: 'gemini' | 'openai' | 'muse'; label: string; color: string }> = [
-      { id: 'gemini', label: 'Gemini · gemini.google.com', color: '#2563EB' },
-      { id: 'openai', label: 'OpenAI · chatgpt.com', color: '#10A37F' },
-      { id: 'muse', label: 'Muse.ai · muse.ai', color: '#7C3AED' },
+    const provDefs: Array<{
+      id: 'gemini' | 'openai' | 'muse';
+      label: string;
+      color: string;
+      makeLogo: () => SVGSVGElement;
+    }> = [
+      { id: 'gemini', label: 'Gemini', color: '#2563EB', makeLogo: () => createGeminiLogo(15) },
+      {
+        id: 'openai',
+        label: 'OpenAI',
+        color: '#10A37F',
+        makeLogo: () => {
+          const icon = createChatGptLogo(15);
+          icon.setAttribute('fill', '#10A37F');
+          return icon;
+        },
+      },
+      { id: 'muse', label: 'Muse', color: '#7C3AED', makeLogo: () => createMuseLogo(15) },
     ];
     const updateProvButtons = () => {
       for (const item of provButtons) {
@@ -4174,10 +4224,18 @@ function bootCustomPreload(): void {
       }
     };
     for (const def of provDefs) {
-      const b = button(def.label, () => {
+      const b = button('', () => {
         selectedProvider = def.id;
         updateProvButtons();
       });
+      b.dataset.agyNoAutoLogo = '1';
+      b.style.display = 'inline-flex';
+      b.style.alignItems = 'center';
+      b.style.justifyContent = 'center';
+      b.style.gap = '6px';
+      const logo = def.makeLogo();
+      logo.style.marginRight = '0';
+      b.append(logo, element('span', '', def.label));
       provButtons.push({ id: def.id, el: b, color: def.color });
       provGrid.append(b);
     }
