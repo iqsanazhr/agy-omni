@@ -3689,7 +3689,7 @@ function bootCustomPreload(): void {
   type OmniSubTabId = 'overview' | 'accounts' | 'providers' | 'routing' | 'security';
   const OMNI_SUBTABS: { id: OmniSubTabId; label: string }[] = [
     { id: 'overview', label: 'Overview & Engine' },
-    { id: 'accounts', label: 'Gemini Accounts' },
+    { id: 'accounts', label: 'AI Accounts' },
     { id: 'providers', label: 'Custom Providers' },
     { id: 'routing', label: 'Routing & Subagents' },
     { id: 'security', label: 'Gateway & Security' },
@@ -3953,13 +3953,22 @@ function bootCustomPreload(): void {
           element('div', 'agy-muted', snap?.error || 'Quota unavailable — start OmniSwarm engine or sign in an account.'),
         );
       } else if (!snap.accounts?.length) {
-        qFrag.append(element('div', 'agy-muted', 'No Gemini accounts registered yet. Add an account in Gemini Accounts.'));
+        qFrag.append(element('div', 'agy-muted', 'No AI accounts registered yet. Add Gemini, OpenAI, or Muse in AI Accounts.'));
       } else {
         for (const acc of snap.accounts) {
           const accCard = element('div', 'agy-omni-quota-acc');
           const accHead = element('div', 'agy-omni-quota-acc-head');
+          const accProv = String(acc.provider || 'gemini').toLowerCase();
+          const provBadge = element(
+            'span',
+            'agy-pool-badge agy-omni-tier-badge',
+            accProv === 'openai' ? 'OPENAI' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
+          );
+          provBadge.style.background = accProv === 'openai' ? '#10A37F' : accProv === 'muse' ? '#7C3AED' : '#2563EB';
+          provBadge.style.color = '#fff';
           accHead.append(
             createOmniAccountNameEl(acc.label, undefined, acc.id),
+            provBadge,
             createOmniTierBadge(acc.realtime_quota?.subscription_tier, acc.tier, acc.label),
           );
           accCard.append(accHead);
@@ -4081,7 +4090,7 @@ function bootCustomPreload(): void {
 
   async function renderOmniAccountsTab(body: HTMLElement, status: HTMLElement, version: number): Promise<void> {
     if (typeof document === 'undefined' || !document || !body.isConnected) return;
-    body.replaceChildren(element('div', 'agy-muted', 'Loading Gemini accounts…'));
+    body.replaceChildren(element('div', 'agy-muted', 'Loading connected AI accounts…'));
     const raw = await omniAPI
       .listAccounts()
       .catch((err) => ({ ok: false, error: String(err) }) as OmniAccountsListResult);
@@ -4197,7 +4206,7 @@ function bootCustomPreload(): void {
     const group = element('div', 'agy-group');
     if (!accounts.length) {
       const empty = element('div', 'agy-row');
-      empty.append(element('div', 'agy-muted', 'No Gemini accounts connected yet. Use Login via Browser or Add Cookie.'));
+      empty.append(element('div', 'agy-muted', 'No AI accounts connected yet. Click Login via Browser to choose Gemini, OpenAI, or Muse.'));
       group.append(empty);
     } else {
       for (const acc of accounts) {
