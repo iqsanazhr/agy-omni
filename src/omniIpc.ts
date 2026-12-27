@@ -667,6 +667,40 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
         ...(rawToken ? { token_masked: maskToken(rawToken) } : {}),
       };
     },
+
+    'omni:muse-bridge-status': async () => {
+      const res = await adminFetch<Record<string, unknown>>('GET', '/api/muse-bridge/status');
+      if (!res.ok) return formatAdminResponse(res);
+      return { ...asRecord(res.data), ok: true, success: true };
+    },
+
+    'omni:muse-bridge-config': async (payload?: unknown) => {
+      const body = asRecord(payload);
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/config', body);
+      if (!res.ok) return formatAdminResponse(res);
+      return { ...asRecord(res.data), ok: true, success: true };
+    },
+
+    'omni:muse-bridge-enable': async (payload?: unknown) => {
+      const body = asRecord(payload);
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/enable', body);
+      if (!res.ok) return formatAdminResponse(res);
+      return { ...asRecord(res.data), ok: true, success: true };
+    },
+
+    'omni:muse-bridge-disable': async () => {
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/disable', {});
+      if (!res.ok) return formatAdminResponse(res);
+      return { ...asRecord(res.data), ok: true, success: true };
+    },
+
+    'omni:muse-bridge-copy-text': (payload?: unknown) => {
+      const rec = asRecord(payload);
+      const text = typeof rec.text === 'string' ? rec.text.trim() : '';
+      if (!text) return { ok: false, success: false, error: 'Nothing to copy' };
+      writeClipboard(text);
+      return { ok: true, success: true };
+    },
   };
 }
 

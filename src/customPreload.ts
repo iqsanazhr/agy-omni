@@ -382,6 +382,54 @@ interface OmniRoutingConfig {
   };
   error?: string;
 }
+interface OmniMuseBridgeEvent {
+  ts_ms?: number;
+  kind?: string;
+  call_id?: string;
+  tool_name?: string;
+  summary?: string;
+  elapsed_ms?: number;
+  used_sse?: boolean;
+  heartbeats?: number;
+  ok?: boolean;
+}
+
+interface OmniMuseBridgeStatus {
+  ok?: boolean;
+  enabled?: boolean;
+  state?: 'offline' | 'starting' | 'listening' | 'connected' | string;
+  execution_mode?: 'native_ide_relay' | 'direct_progress' | string;
+  transport?: 'cloudflare' | 'custom_url' | 'edge_wss' | 'ngrok' | 'tailscale' | string;
+  custom_public_url?: string;
+  edge_relay_url?: string;
+  edge_public_url?: string;
+  edge_connected?: boolean;
+  edge_error?: string | null;
+  heartbeat_ms?: number;
+  allow_direct_write?: boolean;
+  allow_direct_shell?: boolean;
+  allow_direct_proxy?: boolean;
+  batch_tool_enabled?: boolean;
+  mcp_url?: string | null;
+  pairing_prompt?: string | null;
+  tunnel?: {
+    active?: boolean;
+    mode?: string;
+    public_url?: string | null;
+    cloudflared_available?: boolean;
+    ngrok_available?: boolean;
+    tailscale_available?: boolean;
+    error?: string | null;
+  };
+  active_ide_tools_count?: number;
+  active_ide_streams?: number;
+  pending_calls?: { call_id?: string; tool_name?: string; waiting_ms?: number }[];
+  total_calls?: number;
+  last_muse_seen_epoch?: number;
+  recent_events?: OmniMuseBridgeEvent[];
+  error?: string;
+}
+
 interface OmniSecurityStatus {
   ok?: boolean;
   gatewayPort?: number;
@@ -442,6 +490,14 @@ const omniAPI = {
     ipcRenderer.invoke('omni:security-rotate-mcp-token', payload),
   getLoadStatus: (): Promise<OmniLoadStatusSnapshot> => ipcRenderer.invoke('omni:load-status'),
   resetLoadStats: (): Promise<OmniLoadStatusSnapshot> => ipcRenderer.invoke('omni:load-reset'),
+  getMuseBridgeStatus: (): Promise<OmniMuseBridgeStatus> => ipcRenderer.invoke('omni:muse-bridge-status'),
+  saveMuseBridgeConfig: (payload: Record<string, unknown>): Promise<OmniMuseBridgeStatus> =>
+    ipcRenderer.invoke('omni:muse-bridge-config', payload),
+  enableMuseBridge: (payload: Record<string, unknown> = {}): Promise<OmniMuseBridgeStatus> =>
+    ipcRenderer.invoke('omni:muse-bridge-enable', payload),
+  disableMuseBridge: (): Promise<OmniMuseBridgeStatus> => ipcRenderer.invoke('omni:muse-bridge-disable'),
+  copyMuseBridgeText: (text: string): Promise<Record<string, unknown>> =>
+    ipcRenderer.invoke('omni:muse-bridge-copy-text', { text }),
 };
 
 function bootCustomPreload(): void {
@@ -4972,11 +5028,17 @@ function bootCustomPreload(): void {
   async function renderOmniSecurityTab(body: HTMLElement, status: HTMLElement, version: number): Promise<void> {
     if (typeof document === 'undefined' || !document || !body.isConnected) return;
     body.replaceChildren(element('div', 'agy-muted', 'Loading gateway & security status…'));
-    const raw = await omniAPI
-      .getSecurityStatus()
-      .catch((err) => ({ ok: false, error: String(err) }) as OmniSecurityStatus);
+    const [raw, rawMuseBridge] = await Promise.all([
+      omniAPI
+        .getSecurityStatus()
+        .catch((err) => ({ ok: false, error: String(err) }) as OmniSecurityStatus),
+      omniAPI
+        .getMuseBridgeStatus()
+        .catch((err) => ({ ok: false, error: String(err) }) as OmniMuseBridgeStatus),
+    ]);
     if (typeof document === 'undefined' || !document || !body.isConnected || version !== omniTabRenderVersion) return;
     const sec = unwrapOmniPayload<OmniSecurityStatus & Record<string, unknown>>(raw);
+    const museBr = unwrapOmniPayload<OmniMuseBridgeStatus & Record<string, unknown>>(rawMuseBridge);
     const reload = async () => renderOmniSecurityTab(body, status, omniTabRenderVersion);
 
     const frag = document.createDocumentFragment();
@@ -5051,6 +5113,338 @@ function bootCustomPreload(): void {
     }
     tokensCard.append(tokenList);
     frag.append(tokensCard);
+
+    // Muse MCP Bridge (Official Connector + Virtual IDE Relay + Live Progress) Card
+    const museCard = element('div', 'agy-omni-card');
+    museCard.id = 'agy-omni-muse-bridge-card';
+    const museEnabled = Boolean(museBr.enabled);
+    const museState = String(museBr.state || (museEnabled ? 'listening' : 'offline'));
+    const museExecMode = String(museBr.execution_mode || 'native_ide_relay');
+    const museTransport = String(museBr.transport || 'cloudflare');
+
+    const museHead = element('div', 'agy-toolbar');
+    const museTitleWrap = element('div');
+    museTitleWrap.style.display = 'flex';
+    museTitleWrap.style.alignItems = 'center';
+    museTitleWrap.style.gap = '8px';
+    museTitleWrap.append(createMuseLogo(16), element('h3', '', 'Muse MCP Bridge'));
+
+    const museBadgeLabel =
+      museState === 'connected'
+        ? 'Connected by Muse'
+        : museState === 'listening'
+          ? 'Listening'
+          : museState === 'starting'
+            ? 'Starting'
+            : 'Offline';
+    const museBadge = element('span', 'agy-omni-load-badge', museBadgeLabel);
+    museBadge.id = 'agy-omni-muse-bridge-badge';
+    museBadge.dataset.level =
+      museState === 'connected' || museState === 'listening'
+        ? 'ok'
+        : museState === 'starting'
+          ? 'warn'
+          : 'neutral';
+    museHead.append(museTitleWrap, museBadge);
+    museCard.append(museHead);
+
+    museCard.append(
+      element(
+        'div',
+        'agy-muted',
+        'Connects Muse (Meta Hatch) via its official Custom MCP Connector with SSE progress keep-alive (>70s approval window), agy_batch super-tool, and live progress capture in Antigravity.',
+      ),
+    );
+
+    if (museBr.error || museBr.edge_error || museBr.tunnel?.error) {
+      const errBox = element('div', 'agy-omni-alert-banner');
+      errBox.dataset.level = 'warn';
+      errBox.style.marginTop = '8px';
+      errBox.textContent = String(museBr.error || museBr.edge_error || museBr.tunnel?.error);
+      museCard.append(errBox);
+    }
+
+    const museKv = element('div', 'agy-omni-kv-grid');
+    museKv.style.marginTop = '10px';
+    museKv.style.marginBottom = '10px';
+    for (const [lbl, val] of [
+      ['Execution Mode', museExecMode === 'native_ide_relay' ? 'Native IDE Relay' : 'Direct + Progress'],
+      ['Transport', museTransport],
+      ['IDE Tools Synced', String(museBr.active_ide_tools_count ?? 0)],
+      ['MCP Calls', String(museBr.total_calls ?? 0)],
+    ]) {
+      const kv = element('div', 'agy-omni-kv');
+      kv.append(element('div', 'agy-omni-kv-label', lbl), element('div', 'agy-omni-kv-val', val));
+      museKv.append(kv);
+    }
+    museCard.append(museKv);
+
+    const museGrid = element('div', 'agy-grid');
+    const museModeSel = selectField(
+      museGrid,
+      'Execution Mode',
+      'agy-omni-muse-mode',
+      [
+        ['native_ide_relay', 'Native IDE Relay (Recommended — zero direct disk access)'],
+        ['direct_progress', 'Direct Bridge + Live Progress (allowlist)'],
+      ],
+      museExecMode,
+    );
+    const cfAvail = museBr.tunnel?.cloudflared_available ? 'ready' : 'not found';
+    const ngAvail = museBr.tunnel?.ngrok_available ? 'ready' : 'not found';
+    const tsAvail = museBr.tunnel?.tailscale_available ? 'ready' : 'not found';
+    const museTransportSel = selectField(
+      museGrid,
+      'Tunnel Transport',
+      'agy-omni-muse-transport',
+      [
+        ['cloudflare', `Cloudflare Quick Tunnel (1-click free · ${cfAvail})`],
+        ['custom_url', 'Custom Public URL (ngrok static / Tailscale / Domain)'],
+        ['edge_wss', 'Edge Relay WSS (Permanent URL, zero tunnel binary)'],
+        ['ngrok', `ngrok CLI (${ngAvail})`],
+        ['tailscale', `Tailscale Funnel (${tsAvail})`],
+      ],
+      museTransport,
+    );
+
+    const customUrlInput = field(
+      museGrid,
+      'Custom Public MCP URL',
+      'agy-omni-muse-custom-url',
+      String(museBr.custom_public_url || ''),
+      'https://your-host.ngrok-free.app/muse-mcp',
+    );
+    const edgeWssInput = field(
+      museGrid,
+      'Edge Relay WSS URL',
+      'agy-omni-muse-edge-wss',
+      String(museBr.edge_relay_url || ''),
+      'wss://your-relay.workers.dev/ws/bridge',
+    );
+    const edgePubInput = field(
+      museGrid,
+      'Edge Public MCP URL',
+      'agy-omni-muse-edge-pub',
+      String(museBr.edge_public_url || ''),
+      'https://your-relay.workers.dev/u/me/muse-mcp',
+    );
+    museCard.append(museGrid);
+
+    const batchToggle = element('label', 'agy-omni-toggle');
+    batchToggle.style.marginTop = '8px';
+    const batchChk = element('input');
+    batchChk.type = 'checkbox';
+    batchChk.id = 'agy-omni-muse-batch';
+    batchChk.checked = museBr.batch_tool_enabled !== false;
+    const batchDesc = element('div');
+    batchDesc.append(
+      element('strong', '', 'Enable agy_batch Compound Super-Tool'),
+      element(
+        'div',
+        'agy-muted',
+        'Bundles multiple read/search/edit tool calls into 1 MCP round-trip to cut Muse latency up to 10x.',
+      ),
+    );
+    batchToggle.append(batchChk, batchDesc);
+    museCard.append(batchToggle);
+
+    const directAllowWrap = element('div');
+    directAllowWrap.style.marginTop = '8px';
+    directAllowWrap.style.display = 'flex';
+    directAllowWrap.style.flexDirection = 'column';
+    directAllowWrap.style.gap = '6px';
+
+    const makeAllowRow = (id: string, title: string, desc: string, checked: boolean) => {
+      const lbl = element('label', 'agy-omni-toggle');
+      const chk = element('input');
+      chk.type = 'checkbox';
+      chk.id = id;
+      chk.checked = checked;
+      const d = element('div');
+      d.append(element('strong', '', title), element('div', 'agy-muted', desc));
+      lbl.append(chk, d);
+      directAllowWrap.append(lbl);
+      return chk;
+    };
+    const proxyAllowChk = makeAllowRow(
+      'agy-omni-muse-allow-proxy',
+      'Direct Allowlist: MCP Proxy (EffectCraft / Local MCP Hub)',
+      'Allows Muse to call connected local MCP servers via OmniSwarm.',
+      museBr.allow_direct_proxy !== false,
+    );
+    const writeAllowChk = makeAllowRow(
+      'agy-omni-muse-allow-write',
+      'Direct Allowlist: Workspace File Write / Edit',
+      'Off by default (read-only). Enable only if you want Muse to write files directly without IDE diff approval.',
+      Boolean(museBr.allow_direct_write),
+    );
+    const shellAllowChk = makeAllowRow(
+      'agy-omni-muse-allow-shell',
+      'Direct Allowlist: Terminal Shell Commands',
+      'Off by default. Grants Muse direct shell command execution via OmniSwarm.',
+      Boolean(museBr.allow_direct_shell),
+    );
+    museCard.append(directAllowWrap);
+
+    const syncMuseFieldVisibility = () => {
+      const tr = museTransportSel.value;
+      const md = museModeSel.value;
+      const setFieldHidden = (inp: HTMLInputElement, hidden: boolean) => {
+        const wrap = inp.closest('.agy-field') as HTMLElement | null;
+        if (wrap) wrap.hidden = hidden;
+        else inp.hidden = hidden;
+      };
+      setFieldHidden(customUrlInput, tr !== 'custom_url');
+      setFieldHidden(edgeWssInput, tr !== 'edge_wss');
+      setFieldHidden(edgePubInput, tr !== 'edge_wss');
+      directAllowWrap.hidden = md !== 'direct_progress';
+    };
+    museTransportSel.addEventListener('change', syncMuseFieldVisibility);
+    museModeSel.addEventListener('change', syncMuseFieldVisibility);
+    syncMuseFieldVisibility();
+
+    const collectMuseConfig = () => ({
+      execution_mode: museModeSel.value,
+      transport: museTransportSel.value,
+      custom_public_url: customUrlInput.value.trim(),
+      edge_relay_url: edgeWssInput.value.trim(),
+      edge_public_url: edgePubInput.value.trim(),
+      batch_tool_enabled: batchChk.checked,
+      allow_direct_proxy: proxyAllowChk.checked,
+      allow_direct_write: writeAllowChk.checked,
+      allow_direct_shell: shellAllowChk.checked,
+    });
+
+    const museActions = element('div', 'agy-actions');
+    museActions.style.marginTop = '10px';
+    museActions.append(
+      button(
+        museEnabled ? 'Disable Muse Bridge (Kill Switch)' : 'Enable Muse Bridge',
+        async () => {
+          if (museEnabled) {
+            setStatus(status, 'Disabling Muse MCP Bridge…');
+            const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.disableMuseBridge());
+            if (out.ok === false || out.error) {
+              throw new Error(String(out.error || 'Failed to disable Muse MCP Bridge.'));
+            }
+            setStatus(status, 'Muse MCP Bridge disabled.');
+          } else {
+            setStatus(status, 'Starting Muse MCP Bridge & tunnel…');
+            const out = unwrapOmniPayload<Record<string, unknown>>(
+              await omniAPI.enableMuseBridge(collectMuseConfig()),
+            );
+            if (out.ok === false || out.error) {
+              throw new Error(String(out.error || 'Failed to enable Muse MCP Bridge.'));
+            }
+            setStatus(status, 'Muse MCP Bridge enabled and listening.');
+          }
+          await reload();
+        },
+        status,
+        !museEnabled,
+      ),
+      button(
+        'Save Bridge Config',
+        async () => {
+          setStatus(status, 'Saving Muse Bridge configuration…');
+          const out = unwrapOmniPayload<Record<string, unknown>>(
+            await omniAPI.saveMuseBridgeConfig(collectMuseConfig()),
+          );
+          if (out.ok === false || out.error) {
+            throw new Error(String(out.error || 'Failed to save Muse Bridge config.'));
+          }
+          setStatus(status, 'Muse Bridge configuration saved.');
+          await reload();
+        },
+        status,
+      ),
+      button(
+        'Refresh',
+        async () => {
+          await reload();
+        },
+        status,
+      ),
+    );
+    museCard.append(museActions);
+
+    if (museEnabled && museBr.mcp_url) {
+      const pairBox = element('div', 'agy-group');
+      pairBox.style.marginTop = '10px';
+      const urlRow = element('div', 'agy-row');
+      const urlInfo = element('div', 'agy-row-info');
+      urlInfo.append(
+        element('strong', '', 'Muse MCP Endpoint URL'),
+        element('div', 'agy-muted', String(museBr.mcp_url)),
+      );
+      urlRow.append(
+        urlInfo,
+        button(
+          'Copy URL',
+          async () => {
+            await omniAPI.copyMuseBridgeText(String(museBr.mcp_url || ''));
+            setStatus(status, 'Copied Muse MCP Endpoint URL.');
+          },
+          status,
+        ),
+      );
+      pairBox.append(urlRow);
+
+      const pairBtns = element('div', 'agy-actions');
+      pairBtns.style.marginTop = '8px';
+      if (museBr.pairing_prompt) {
+        pairBtns.append(
+          button(
+            'Copy Pairing Prompt for Muse',
+            async () => {
+              await omniAPI.copyMuseBridgeText(String(museBr.pairing_prompt || ''));
+              setStatus(status, 'Copied Muse pairing prompt. Paste in Muse chat, then paste Bearer token in Secure Vault.');
+            },
+            status,
+            true,
+          ),
+        );
+      }
+      pairBtns.append(
+        button(
+          'Copy Bearer Token (for Secure Vault)',
+          async () => {
+            const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.copySecurityToken('mcp'));
+            if (out.ok === false || out.error) throw new Error(String(out.error || 'Failed to copy MCP token.'));
+            setStatus(status, 'Copied MCP Bearer token to clipboard for Muse Secure Vault.');
+          },
+          status,
+        ),
+      );
+      pairBox.append(pairBtns);
+      pairBox.append(
+        element(
+          'div',
+          'agy-muted',
+          'Setup in Muse: 1) Paste Pairing Prompt in Muse chat -> 2) Click Connect -> Continue -> paste Bearer Token in Secure Vault -> Add -> 3) Approve domain in Approvals.',
+        ),
+      );
+      museCard.append(pairBox);
+    }
+
+    const recentEvs = Array.isArray(museBr.recent_events) ? museBr.recent_events.slice(-6).reverse() : [];
+    if (recentEvs.length > 0) {
+      const logWrap = element('div', 'agy-group');
+      logWrap.style.marginTop = '10px';
+      logWrap.append(element('strong', '', 'Recent Muse Bridge Activity'));
+      for (const ev of recentEvs) {
+        const line = element('div', 'agy-muted');
+        line.style.fontSize = '11px';
+        line.style.marginTop = '3px';
+        const timeStr = ev.ts_ms ? new Date(ev.ts_ms).toLocaleTimeString() : '';
+        const hbInfo = ev.heartbeats ? ` · ${ev.heartbeats} SSE hb` : '';
+        line.textContent = `${timeStr ? `[${timeStr}] ` : ''}${ev.summary || ev.kind || 'event'}${hbInfo}`;
+        logWrap.append(line);
+      }
+      museCard.append(logWrap);
+    }
+
+    frag.append(museCard);
 
     // Load Safeguard & Normal-Usage Alert Card
     const loadSnap = sec.loadSafeguard || {};
