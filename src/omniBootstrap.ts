@@ -24,6 +24,9 @@ export interface DiscoveredOmniModel {
   display_name?: string;
   description?: string;
   supports_thinking_level?: boolean;
+  locked?: boolean;
+  upsell?: boolean;
+  required_tier?: string | null;
 }
 
 export interface SyncOmniSwarmModelsOptions {
@@ -64,6 +67,8 @@ interface OmniModelTemplate {
   supportsVision?: boolean;
   contextWindow?: number;
   maxOutputTokens?: number;
+  locked?: boolean;
+  lockedReason?: string;
 }
 
 export const OMNISWARM_MODEL_TEMPLATES: readonly OmniModelTemplate[] = [
@@ -234,6 +239,10 @@ function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniM
     if (seen.has(name)) continue;
     seen.add(name);
     const isThinking = Boolean(m.supports_thinking_level) || /-t-|-wm$/i.test(id);
+    const isLocked = Boolean(m.locked);
+    const lockedReason = isLocked
+      ? String(m.required_tier || (prov === 'openai' ? 'Plus' : 'Pro')).trim()
+      : undefined;
     out.push({
       name,
       displayName: formatDynamicModelDisplayName(prov, id, m.display_name),
@@ -241,7 +250,7 @@ function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniM
         m.description?.trim() ||
         (prov === 'muse' ? `Meta Muse.ai (${id}) via OmniSwarm` : `OpenAI ChatGPT (${id}) via OmniSwarm`),
       externalModelName: id,
-      ...(prov === 'openai' && hasGpt6Mini && id.toLowerCase() !== 'gpt-6-mini'
+      ...(!isLocked && prov === 'openai' && hasGpt6Mini && id.toLowerCase() !== 'gpt-6-mini'
         ? { fallbackModels: ['models/omniswarm-openai-gpt-6-mini'] }
         : {}),
       compactionReasoningEffort: 'low',
@@ -249,6 +258,7 @@ function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniM
       supportsVision: false,
       contextWindow: prov === 'muse' ? 128_000 : isThinking ? 256_000 : 32_768,
       maxOutputTokens: 16_384,
+      ...(isLocked ? { locked: true, lockedReason } : { locked: false }),
     });
   }
   return out;
@@ -359,6 +369,7 @@ export async function syncOmniSwarmModels(
         timeout: 120000,
         maxRetries: 2,
         ...(template.fallbackModels ? { fallbackModels: [...template.fallbackModels] } : {}),
+        ...(template.locked ? { locked: true, lockedReason: template.lockedReason || 'Plus' } : {}),
         compactionReasoningEffort: template.compactionReasoningEffort,
       });
       synced += 1;
@@ -366,6 +377,10 @@ export async function syncOmniSwarmModels(
     }
 
     const currentPlainKey = tryDecodeKey(existing, codec);
+    const existingLocked = Boolean(existing.locked);
+    const desiredLocked = Boolean(template.locked);
+    const existingReason = typeof existing.lockedReason === 'string' ? existing.lockedReason : undefined;
+    const desiredReason = desiredLocked ? template.lockedReason || 'Plus' : undefined;
     const needsUpdate =
       existing.apiUrl !== apiUrl ||
       existing.provider !== 'custom' ||
@@ -377,6 +392,8 @@ export async function syncOmniSwarmModels(
       existing.supportsVision === undefined ||
       existing.contextWindow === undefined ||
       existing.maxOutputTokens === undefined ||
+      existingLocked !== desiredLocked ||
+      existingReason !== desiredReason ||
       (template.effortGroup !== undefined && !sameEffortGroup(existing.effortGroup, desiredEffortGroup));
 
     if (needsUpdate) {
@@ -401,6 +418,14 @@ export async function syncOmniSwarmModels(
         maxRetries: (existing.maxRetries as number | undefined) ?? 2,
         compactionReasoningEffort: (existing.compactionReasoningEffort as string | undefined) ?? template.compactionReasoningEffort,
       };
+      if (desiredLocked) {
+        merged.locked = true;
+        merged.lockedReason = desiredReason;
+        delete merged.fallbackModels;
+      } else {
+        delete merged.locked;
+        delete merged.lockedReason;
+      }
       // Ensure ModelStore.prepare() re-encrypts the fresh plaintext secretToken.
       delete merged.encrypted;
       toUpsert.push(merged);

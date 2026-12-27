@@ -3655,12 +3655,97 @@ function bootCustomPreload(): void {
     }
     target.insertAdjacentElement(target === node ? 'afterbegin' : 'beforebegin', icon);
   }
+  const lockedModelMap = new Map<string, string>();
+  let lockedModelsLoading = false;
+  function refreshLockedModelMap(): void {
+    if (lockedModelsLoading) return;
+    lockedModelsLoading = true;
+    void storageAPI
+      .getCustomModels()
+      .then((list) => {
+        lockedModelMap.clear();
+        for (const m of Array.isArray(list) ? list : []) {
+          if (m && m.locked === true) {
+            const reason = String(m.lockedReason || 'Plus').trim() || 'Plus';
+            const disp = String(m.displayName || '').trim().toLowerCase();
+            if (disp) lockedModelMap.set(disp, reason);
+            const ext = String(m.externalModelName || '').trim().toLowerCase();
+            if (ext) lockedModelMap.set(ext, reason);
+          }
+        }
+        decorateAllModelPickerLogos();
+      })
+      .catch(() => {})
+      .finally(() => {
+        lockedModelsLoading = false;
+      });
+  }
+  function findLockedReasonForRow(label: string): string | null {
+    if (!lockedModelMap.size) return null;
+    const norm = label.replace(/\b(?:Plus|Pro|Ultra)\s*$/i, '').trim().toLowerCase();
+    if (!norm) return null;
+    const direct = lockedModelMap.get(norm);
+    if (direct) return direct;
+    for (const [key, reason] of lockedModelMap.entries()) {
+      if (key.length >= 6 && (norm === key || norm.startsWith(`${key} `) || norm.includes(key))) {
+        return reason;
+      }
+    }
+    return null;
+  }
+  function applyLockedRowState(node: HTMLElement, label: string): void {
+    const reason = findLockedReasonForRow(label);
+    const existingBadge = node.querySelector<HTMLElement>('[data-agy-locked-badge="1"]');
+    if (reason) {
+      node.dataset.agyLockedModel = '1';
+      node.setAttribute('aria-disabled', 'true');
+      node.title = `Requires ${reason} plan`;
+      node.style.opacity = '0.46';
+      node.style.filter = 'grayscale(0.75)';
+      node.style.cursor = 'not-allowed';
+      if (!existingBadge) {
+        const badge = element('span', 'agy-pool-badge', reason);
+        badge.dataset.agyLockedBadge = '1';
+        badge.style.marginLeft = 'auto';
+        badge.style.fontSize = '10px';
+        badge.style.padding = '1px 6px';
+        badge.style.borderRadius = '999px';
+        badge.style.border = '1px solid currentColor';
+        badge.style.opacity = '0.85';
+        badge.style.flexShrink = '0';
+        node.appendChild(badge);
+      } else if (existingBadge.textContent !== reason) {
+        existingBadge.textContent = reason;
+      }
+      if (!node.dataset.agyLockedHooked) {
+        node.dataset.agyLockedHooked = '1';
+        const block = (ev: Event) => {
+          if (node.dataset.agyLockedModel === '1') {
+            ev.preventDefault();
+            ev.stopPropagation();
+          }
+        };
+        node.addEventListener('pointerdown', block, true);
+        node.addEventListener('mousedown', block, true);
+        node.addEventListener('click', block, true);
+      }
+    } else if (node.dataset.agyLockedModel === '1') {
+      delete node.dataset.agyLockedModel;
+      node.removeAttribute('aria-disabled');
+      node.removeAttribute('title');
+      node.style.opacity = '';
+      node.style.filter = '';
+      node.style.cursor = '';
+      existingBadge?.remove();
+    }
+  }
   function decorateModelPickerRow(node: HTMLElement): void {
     if (node.closest('#agy-modal-overlay, #agy-custom-models-section, #agy-omni-system-panel, [data-agy-no-auto-logo="1"]')) {
       return;
     }
     const label = (node.textContent || '').trim();
     if (!label || label.length > 140 || node.querySelector('h1,h2,h3,textarea,input')) return;
+    applyLockedRowState(node, label);
     if (
       node.querySelector(
         '[data-agy-chatgpt-logo="1"], [data-agy-muse-logo="1"], [data-agy-gemini-logo="1"], [data-agy-omni-logo="1"], [data-agy-chatgpt-composer-logo="1"], [data-agy-muse-composer-logo="1"], [data-agy-omni-composer-logo="1"]',
@@ -5501,11 +5586,13 @@ function bootCustomPreload(): void {
     injectOmniSystemNavigation();
     if (!document.body) return;
     checkModelPickerSearch();
+    refreshLockedModelMap();
     decorateComposerOmniSwarmLogos();
     syncAgyTheme();
     fleetTimer = setInterval(() => {
       void refreshFleetQuotas();
       void refreshOmniSwarmQuota().catch(() => {});
+      refreshLockedModelMap();
     }, 30_000);
     let pending: ReturnType<typeof setTimeout> | undefined;
     const observer = new MutationObserver(() => {

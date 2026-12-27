@@ -315,6 +315,16 @@ export async function runCustomModelRequest(
   };
 
   try {
+    const primaryLocked = (primary as unknown as { locked?: boolean; lockedReason?: string });
+    if (primaryLocked.locked === true) {
+      throw new UpstreamError(
+        `${primary.displayName || primary.name} requires ${primaryLocked.lockedReason || 'Plus'} plan.`,
+        403,
+        false,
+        0,
+        false,
+      );
+    }
     const chain = buildFallbackChain(primary, allModels);
     modelLoop: for (let modelIndex = 0; modelIndex < chain.length; modelIndex++) {
       const model = chain[modelIndex];

@@ -345,12 +345,14 @@ function customCloudCodeCatalog(upstream: unknown = {}): Record<string, unknown>
         const nativeCap = nativeCatalogCapabilities(model);
         const modelExperiments = nativeModelExperiments(model);
         const capabilities = getAdvertisedModelCapabilities(model);
+        const isLocked = Boolean((model as unknown as { locked?: boolean }).locked);
         return {
           slug,
           mapEntry: {
             displayName: labels.get(model.name),
             ...capabilities,
-            recommended: true,
+            recommended: !isLocked,
+            ...(isLocked ? { quotaInfo: { remainingFraction: 0 } } : {}),
             ...(model.effortGroup ? { thinkingLevel: EFFORT_THINKING_LEVEL[model.effortGroup.suffix] } : {}),
             maxTokens: nativeCap.maxTokens,
             maxOutputTokens: cap.maxOutputTokens,
