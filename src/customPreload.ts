@@ -398,6 +398,12 @@ interface OmniMuseBridgeStatus {
   ok?: boolean;
   enabled?: boolean;
   state?: 'offline' | 'starting' | 'listening' | 'connected' | string;
+  paired?: boolean;
+  pairing_status?: 'unpaired' | 'pairing' | 'awaiting_handshake' | 'paired' | 'failed' | string;
+  pairing_in_progress?: boolean;
+  pairing_stage?: string;
+  pairing_error?: string | null;
+  pairing_completed_at?: number;
   execution_mode?: 'native_ide_relay' | 'direct_progress' | string;
   transport?: 'cloudflare' | 'custom_url' | 'edge_wss' | 'ngrok' | 'tailscale' | string;
   custom_public_url?: string;
@@ -5146,7 +5152,39 @@ function bootCustomPreload(): void {
         : museState === 'starting'
           ? 'warn'
           : 'neutral';
-    museHead.append(museTitleWrap, museBadge);
+
+    const pairingStatus = String(museBr.pairing_status || (museBr.paired ? 'paired' : 'unpaired'));
+    const pairingInProgress = Boolean(museBr.pairing_in_progress);
+    const pairingStage = String(museBr.pairing_stage || '');
+    const pairingError = museBr.pairing_error ? String(museBr.pairing_error) : '';
+
+    const pairBadgeText =
+      pairingStatus === 'paired'
+        ? 'Paired ✓'
+        : pairingStatus === 'pairing'
+          ? 'Pairing…'
+          : pairingStatus === 'awaiting_handshake'
+            ? 'Awaiting Handshake'
+            : pairingStatus === 'failed'
+              ? 'Pair Failed'
+              : 'Not Paired';
+    const pairBadge = element('span', 'agy-omni-load-badge', pairBadgeText);
+    pairBadge.id = 'agy-omni-muse-pair-badge';
+    pairBadge.dataset.level =
+      pairingStatus === 'paired'
+        ? 'ok'
+        : pairingStatus === 'pairing' || pairingStatus === 'awaiting_handshake'
+          ? 'warn'
+          : pairingStatus === 'failed'
+            ? 'critical'
+            : 'neutral';
+
+    const museBadgesWrap = element('div');
+    museBadgesWrap.style.display = 'flex';
+    museBadgesWrap.style.alignItems = 'center';
+    museBadgesWrap.style.gap = '6px';
+    museBadgesWrap.append(pairBadge, museBadge);
+    museHead.append(museTitleWrap, museBadgesWrap);
     museCard.append(museHead);
 
     museCard.append(
@@ -5156,6 +5194,30 @@ function bootCustomPreload(): void {
         'Connects Muse (Meta Hatch) via its official Custom MCP Connector with SSE progress keep-alive (>70s approval window), agy_batch super-tool, and live progress capture in Antigravity.',
       ),
     );
+
+    if (pairingInProgress || pairingStatus === 'awaiting_handshake' || pairingError) {
+      const pairBanner = element('div', 'agy-omni-alert-banner');
+      pairBanner.id = 'agy-omni-muse-pair-progress';
+      pairBanner.dataset.level = pairingError ? 'critical' : 'warn';
+      pairBanner.style.marginTop = '8px';
+      pairBanner.append(
+        element(
+          'strong',
+          '',
+          pairingInProgress
+            ? 'Auto-Pair In Progress'
+            : pairingError
+              ? 'Auto-Pair Failed'
+              : 'Vault Submitted — Waiting for Muse Handshake',
+        ),
+        element(
+          'div',
+          '',
+          pairingError || pairingStage || 'Working on Muse connector pairing…',
+        ),
+      );
+      museCard.append(pairBanner);
+    }
 
     const matchingTunnelErr =
       museBr.tunnel?.mode && String(museBr.tunnel.mode).toLowerCase() === museTransport.toLowerCase()
@@ -5397,24 +5459,31 @@ function bootCustomPreload(): void {
 
       const pairBtns = element('div', 'agy-actions');
       pairBtns.style.marginTop = '8px';
-      pairBtns.append(
-        button(
-          'Auto-Pair to Muse (1-Click)',
-          async () => {
-            setStatus(status, 'Running 1-click Auto-Pair to Muse (sending prompt, filling Secure Vault, approving host)…');
-            const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.autoPairMuseBridge());
-            if (out.ok === false || out.error) {
-              throw new Error(String(out.error || 'Auto-Pair failed. You can still pair manually using Copy Pairing Prompt.'));
-            }
-            const r = (out.result && typeof out.result === 'object' ? out.result : {}) as Record<string, unknown>;
-            const approved = Number(r.approved_count || 0);
-            setStatus(status, `Auto-Pair complete! Vault submitted & ${approved} host approval(s) granted.`);
-            await reload();
-          },
-          status,
-          true,
-        ),
+      const autoPairBtn = button(
+        pairingInProgress
+          ? 'Pairing in Progress…'
+          : pairingStatus === 'paired'
+            ? 'Re-Pair to Muse (1-Click)'
+            : 'Auto-Pair to Muse (1-Click)',
+        async () => {
+          setStatus(status, 'Starting 1-click Auto-Pair to Muse…');
+          const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.autoPairMuseBridge());
+          if (out.ok === false || out.error) {
+            throw new Error(String(out.error || 'Auto-Pair failed. You can still pair manually using Copy Pairing Prompt.'));
+          }
+          setStatus(
+            status,
+            out.already_running
+              ? 'Auto-Pair is already running — tracking live progress…'
+              : 'Auto-Pair started — tracking live progress…',
+          );
+          await reload();
+        },
+        status,
+        !pairingInProgress && pairingStatus !== 'paired',
       );
+      autoPairBtn.disabled = pairingInProgress;
+      pairBtns.append(autoPairBtn);
       if (museBr.pairing_prompt) {
         pairBtns.append(
           button(
@@ -5467,6 +5536,15 @@ function bootCustomPreload(): void {
     }
 
     frag.append(museCard);
+
+    // Live auto-refresh while Auto-Pair is running so user sees step 1/5 -> 5/5 -> Paired in real time
+    if (pairingInProgress || (museEnabled && pairingStatus === 'awaiting_handshake')) {
+      window.setTimeout(() => {
+        if (body.isConnected && version === omniTabRenderVersion) {
+          void renderOmniSecurityTab(body, status, version);
+        }
+      }, 1500);
+    }
 
     // Load Safeguard & Normal-Usage Alert Card
     const loadSnap = sec.loadSafeguard || {};
