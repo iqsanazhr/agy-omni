@@ -5157,11 +5157,15 @@ function bootCustomPreload(): void {
       ),
     );
 
-    if (museBr.error || museBr.edge_error || museBr.tunnel?.error) {
+    const matchingTunnelErr =
+      museBr.tunnel?.mode && String(museBr.tunnel.mode).toLowerCase() === museTransport.toLowerCase()
+        ? museBr.tunnel?.error
+        : null;
+    if (museBr.error || museBr.edge_error || matchingTunnelErr) {
       const errBox = element('div', 'agy-omni-alert-banner');
       errBox.dataset.level = 'warn';
       errBox.style.marginTop = '8px';
-      errBox.textContent = String(museBr.error || museBr.edge_error || museBr.tunnel?.error);
+      errBox.textContent = String(museBr.error || museBr.edge_error || matchingTunnelErr);
       museCard.append(errBox);
     }
 
