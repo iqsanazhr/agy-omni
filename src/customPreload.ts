@@ -5195,29 +5195,119 @@ function bootCustomPreload(): void {
       ),
     );
 
-    if (pairingInProgress || pairingStatus === 'awaiting_handshake' || pairingError) {
-      const pairBanner = element('div', 'agy-omni-alert-banner');
-      pairBanner.id = 'agy-omni-muse-pair-progress';
-      pairBanner.dataset.level = pairingError ? 'critical' : 'warn';
-      pairBanner.style.marginTop = '8px';
-      pairBanner.append(
-        element(
-          'strong',
-          '',
-          pairingInProgress
-            ? 'Auto-Pair In Progress'
-            : pairingError
-              ? 'Auto-Pair Failed'
-              : 'Vault Submitted — Waiting for Muse Handshake',
-        ),
-        element(
-          'div',
-          '',
-          pairingError || pairingStage || 'Working on Muse connector pairing…',
-        ),
-      );
-      museCard.append(pairBanner);
-    }
+    const pairBanner = element('div', 'agy-omni-alert-banner');
+    pairBanner.id = 'agy-omni-muse-pair-progress';
+    pairBanner.style.marginTop = '8px';
+    const pairBannerTitle = element('strong', '', '');
+    const pairBannerBody = element('div', '', '');
+    pairBanner.append(pairBannerTitle, pairBannerBody);
+    museCard.append(pairBanner);
+
+    let autoPairBtnRef: HTMLButtonElement | null = null;
+    const logWrap = element('div', 'agy-group');
+    logWrap.id = 'agy-omni-muse-recent-events';
+    logWrap.style.marginTop = '10px';
+    logWrap.append(element('strong', '', 'Recent Muse Bridge Activity'));
+    const logList = element('div');
+    logWrap.append(logList);
+
+    const applyMuseLiveSnapshot = (snap: OmniMuseBridgeStatus & Record<string, unknown>) => {
+      const st = String(snap.state || (snap.enabled ? 'listening' : 'offline'));
+      museBadge.textContent =
+        st === 'connected'
+          ? 'Connected by Muse'
+          : st === 'listening'
+            ? 'Listening'
+            : st === 'starting'
+              ? 'Starting'
+              : 'Offline';
+      museBadge.dataset.level =
+        st === 'connected' || st === 'listening' ? 'ok' : st === 'starting' ? 'warn' : 'neutral';
+
+      const pStatus = String(snap.pairing_status || (snap.paired ? 'paired' : 'unpaired'));
+      const pBusy = Boolean(snap.pairing_in_progress);
+      const pStage = String(snap.pairing_stage || '');
+      const pErr = snap.pairing_error ? String(snap.pairing_error) : '';
+
+      pairBadge.textContent =
+        pStatus === 'paired'
+          ? 'Paired ✓'
+          : pStatus === 'pairing'
+            ? 'Pairing…'
+            : pStatus === 'awaiting_handshake'
+              ? 'Awaiting Handshake'
+              : pStatus === 'failed'
+                ? 'Pair Failed'
+                : 'Not Paired';
+      pairBadge.dataset.level =
+        pStatus === 'paired'
+          ? 'ok'
+          : pStatus === 'pairing' || pStatus === 'awaiting_handshake'
+            ? 'warn'
+            : pStatus === 'failed'
+              ? 'critical'
+              : 'neutral';
+
+      const showBanner = pBusy || pStatus === 'awaiting_handshake' || Boolean(pErr);
+      pairBanner.hidden = !showBanner;
+      if (showBanner) {
+        pairBanner.dataset.level = pErr ? 'critical' : 'warn';
+        pairBannerTitle.textContent = pBusy
+          ? 'Auto-Pair In Progress'
+          : pErr
+            ? 'Auto-Pair Failed'
+            : 'Vault Submitted — Waiting for Muse Handshake';
+        pairBannerBody.textContent = pErr || pStage || 'Working on Muse connector pairing…';
+      }
+
+      if (autoPairBtnRef) {
+        autoPairBtnRef.disabled = pBusy;
+        autoPairBtnRef.textContent = pBusy
+          ? 'Pairing in Progress…'
+          : pStatus === 'paired'
+            ? 'Re-Pair to Muse (1-Click)'
+            : 'Auto-Pair to Muse (1-Click)';
+      }
+
+      const evs = Array.isArray(snap.recent_events) ? snap.recent_events.slice(-6).reverse() : [];
+      logWrap.hidden = evs.length === 0;
+      if (evs.length > 0) {
+        const listFrag = document.createDocumentFragment();
+        for (const ev of evs) {
+          const line = element('div', 'agy-muted');
+          line.style.fontSize = '11px';
+          line.style.marginTop = '3px';
+          const timeStr = ev.ts_ms ? new Date(ev.ts_ms).toLocaleTimeString() : '';
+          const hbInfo = ev.heartbeats ? ` · ${ev.heartbeats} SSE hb` : '';
+          line.textContent = `${timeStr ? `[${timeStr}] ` : ''}${ev.summary || ev.kind || 'event'}${hbInfo}`;
+          listFrag.append(line);
+        }
+        logList.replaceChildren(listFrag);
+      }
+
+      return { pStatus, pBusy, enabled: Boolean(snap.enabled) };
+    };
+
+    let musePollTimer: number | null = null;
+    const startMusePairPoll = () => {
+      if (musePollTimer !== null) return;
+      const tick = async () => {
+        musePollTimer = null;
+        if (!museCard.isConnected || version !== omniTabRenderVersion) return;
+        const latestRaw = await omniAPI.getMuseBridgeStatus().catch(() => null);
+        if (!museCard.isConnected || version !== omniTabRenderVersion || !latestRaw) return;
+        const latest = unwrapOmniPayload<OmniMuseBridgeStatus & Record<string, unknown>>(latestRaw);
+        const cur = applyMuseLiveSnapshot(latest);
+        if (cur.pBusy || (cur.enabled && cur.pStatus === 'awaiting_handshake')) {
+          musePollTimer = window.setTimeout(() => {
+            void tick();
+          }, 1500);
+        }
+      };
+      musePollTimer = window.setTimeout(() => {
+        void tick();
+      }, 1500);
+    };
 
     const matchingTunnelErr =
       museBr.tunnel?.mode && String(museBr.tunnel.mode).toLowerCase() === museTransport.toLowerCase()
@@ -5467,7 +5557,9 @@ function bootCustomPreload(): void {
             : 'Auto-Pair to Muse (1-Click)',
         async () => {
           setStatus(status, 'Starting 1-click Auto-Pair to Muse…');
-          const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.autoPairMuseBridge());
+          const out = unwrapOmniPayload<OmniMuseBridgeStatus & Record<string, unknown>>(
+            await omniAPI.autoPairMuseBridge(),
+          );
           if (out.ok === false || out.error) {
             throw new Error(String(out.error || 'Auto-Pair failed. You can still pair manually using Copy Pairing Prompt.'));
           }
@@ -5477,12 +5569,14 @@ function bootCustomPreload(): void {
               ? 'Auto-Pair is already running — tracking live progress…'
               : 'Auto-Pair started — tracking live progress…',
           );
-          await reload();
+          applyMuseLiveSnapshot(out);
+          startMusePairPoll();
         },
         status,
         !pairingInProgress && pairingStatus !== 'paired',
       );
       autoPairBtn.disabled = pairingInProgress;
+      autoPairBtnRef = autoPairBtn;
       pairBtns.append(autoPairBtn);
       if (museBr.pairing_prompt) {
         pairBtns.append(
@@ -5518,32 +5612,13 @@ function bootCustomPreload(): void {
       museCard.append(pairBox);
     }
 
-    const recentEvs = Array.isArray(museBr.recent_events) ? museBr.recent_events.slice(-6).reverse() : [];
-    if (recentEvs.length > 0) {
-      const logWrap = element('div', 'agy-group');
-      logWrap.style.marginTop = '10px';
-      logWrap.append(element('strong', '', 'Recent Muse Bridge Activity'));
-      for (const ev of recentEvs) {
-        const line = element('div', 'agy-muted');
-        line.style.fontSize = '11px';
-        line.style.marginTop = '3px';
-        const timeStr = ev.ts_ms ? new Date(ev.ts_ms).toLocaleTimeString() : '';
-        const hbInfo = ev.heartbeats ? ` · ${ev.heartbeats} SSE hb` : '';
-        line.textContent = `${timeStr ? `[${timeStr}] ` : ''}${ev.summary || ev.kind || 'event'}${hbInfo}`;
-        logWrap.append(line);
-      }
-      museCard.append(logWrap);
-    }
-
+    museCard.append(logWrap);
+    const initialPairState = applyMuseLiveSnapshot(museBr);
     frag.append(museCard);
 
-    // Live auto-refresh while Auto-Pair is running so user sees step 1/5 -> 5/5 -> Paired in real time
-    if (pairingInProgress || (museEnabled && pairingStatus === 'awaiting_handshake')) {
-      window.setTimeout(() => {
-        if (body.isConnected && version === omniTabRenderVersion) {
-          void renderOmniSecurityTab(body, status, version);
-        }
-      }, 1500);
+    // Zero-flicker in-place polling while Auto-Pair is active (never resets scroll or rebuilds tab)
+    if (initialPairState.pBusy || (initialPairState.enabled && initialPairState.pStatus === 'awaiting_handshake')) {
+      startMusePairPoll();
     }
 
     // Load Safeguard & Normal-Usage Alert Card
