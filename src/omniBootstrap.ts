@@ -3,6 +3,7 @@
  * using ModelStore + cryptoStore without touching non-OmniSwarm user models or
  * logging plaintext tokens.
  */
+import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import log from 'electron-log';
@@ -16,6 +17,15 @@ import {
   resolveOmniDataDir,
 } from './omniSidecar';
 
+export interface DiscoveredOmniModel {
+  id: string;
+  provider?: string;
+  owned_by?: string;
+  display_name?: string;
+  description?: string;
+  supports_thinking_level?: boolean;
+}
+
 export interface SyncOmniSwarmModelsOptions {
   configDir?: string;
   dataDir?: string;
@@ -23,6 +33,8 @@ export interface SyncOmniSwarmModelsOptions {
   secretToken?: string;
   /** Optional SecretCodec override for unit testing. */
   codec?: SecretCodec;
+  /** Optional pre-fetched /v1/models list (skips loopback fetch when supplied, useful for tests). */
+  discoveredModels?: DiscoveredOmniModel[];
 }
 
 export interface SyncOmniSwarmModelsResult {
@@ -48,6 +60,10 @@ interface OmniModelTemplate {
   effortGroup?: EffortGroupSpec;
   fallbackModels?: string[];
   compactionReasoningEffort: 'low';
+  supportsThinking?: boolean;
+  supportsVision?: boolean;
+  contextWindow?: number;
+  maxOutputTokens?: number;
 }
 
 export const OMNISWARM_MODEL_TEMPLATES: readonly OmniModelTemplate[] = [
@@ -161,6 +177,124 @@ function tryDecodeKey(entry: ModelEntry, codec: SecretCodec): string | null {
   }
 }
 
+function detectDynamicProvider(m: DiscoveredOmniModel): 'openai' | 'muse' | null {
+  const prov = String(m.provider || '').trim().toLowerCase();
+  const owned = String(m.owned_by || '').trim().toLowerCase();
+  const low = String(m.id || '').trim().toLowerCase();
+  if (!low) return null;
+  if (prov === 'muse' || owned === 'meta-muse' || low.startsWith('muse-') || low === 'muse') return 'muse';
+  if (
+    prov === 'openai' ||
+    owned === 'openai' ||
+    low.startsWith('gpt-') ||
+    low.startsWith('chatgpt-') ||
+    low.startsWith('o3') ||
+    low.startsWith('o4')
+  ) {
+    return 'openai';
+  }
+  return null;
+}
+
+function formatDynamicModelDisplayName(provider: 'openai' | 'muse', id: string, rawDisplay?: string): string {
+  const known: Record<string, string> = {
+    'gpt-6': 'ChatGPT GPT-6',
+    'gpt-6-mini': 'ChatGPT GPT-6 Mini',
+    'gpt-6-t-mini': 'ChatGPT GPT-6 Thinking Mini',
+    'gpt-5-6-mini': 'ChatGPT GPT-5.6 Mini',
+    'gpt-5-6-t-mini': 'ChatGPT GPT-5.6 Thinking Mini',
+    'gpt-5.6-terra-wm': 'ChatGPT GPT-5.6 Terra',
+    'gpt-5.6-luna-wm': 'ChatGPT GPT-5.6 Luna',
+    'muse-1.3-spark': 'Muse 1.3 Spark',
+  };
+  const key = id.toLowerCase();
+  if (known[key]) return known[key];
+  const cleanRaw = String(rawDisplay || '').trim();
+  if (cleanRaw) return cleanRaw.replace(/\s*\([^)]*\)\s*$/, '').trim() || cleanRaw;
+  return provider === 'muse' ? `Muse ${id}` : `ChatGPT ${id}`;
+}
+
+function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniModelTemplate[] {
+  const skipped = new Set(['auto', 'research']);
+  const filtered = discovered.filter((m) => {
+    const id = String(m.id || '').trim();
+    const low = id.toLowerCase();
+    if (!id || skipped.has(low) || low.startsWith('chatgpt_alpha_') || low.endsWith('-mini-mini')) return false;
+    return detectDynamicProvider(m) !== null;
+  });
+  const hasGpt6Mini = filtered.some((m) => m.id.toLowerCase() === 'gpt-6-mini');
+  const seen = new Set<string>();
+  const out: OmniModelTemplate[] = [];
+  for (const m of filtered) {
+    const prov = detectDynamicProvider(m);
+    if (!prov) continue;
+    const id = m.id.trim();
+    const safeSlug = id.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+    const name = `models/omniswarm-${prov}-${safeSlug}`;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const isThinking = Boolean(m.supports_thinking_level) || /-t-|-wm$/i.test(id);
+    out.push({
+      name,
+      displayName: formatDynamicModelDisplayName(prov, id, m.display_name),
+      description:
+        m.description?.trim() ||
+        (prov === 'muse' ? `Meta Muse.ai (${id}) via OmniSwarm` : `OpenAI ChatGPT (${id}) via OmniSwarm`),
+      externalModelName: id,
+      ...(prov === 'openai' && hasGpt6Mini && id.toLowerCase() !== 'gpt-6-mini'
+        ? { fallbackModels: ['models/omniswarm-openai-gpt-6-mini'] }
+        : {}),
+      compactionReasoningEffort: 'low',
+      supportsThinking: isThinking,
+      supportsVision: false,
+      contextWindow: prov === 'muse' ? 128_000 : isThinking ? 256_000 : 32_768,
+      maxOutputTokens: 16_384,
+    });
+  }
+  return out;
+}
+
+function fetchLoopbackModels(gatewayPort: number, secretToken: string): Promise<DiscoveredOmniModel[]> {
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: gatewayPort,
+        path: '/v1/models',
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${secretToken}`,
+          Accept: 'application/json',
+        },
+        timeout: 2500,
+      },
+      (res) => {
+        if (!res.statusCode || res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          resolve([]);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { data?: DiscoveredOmniModel[] };
+            resolve(Array.isArray(parsed?.data) ? parsed.data : []);
+          } catch {
+            resolve([]);
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      resolve([]);
+    });
+    req.on('error', () => resolve([]));
+    req.end();
+  });
+}
+
 export async function syncOmniSwarmModels(
   options: SyncOmniSwarmModelsOptions = {},
 ): Promise<SyncOmniSwarmModelsResult> {
@@ -185,6 +319,10 @@ export async function syncOmniSwarmModels(
     decryptString: cryptoStore.decryptString,
   };
 
+  const discovered = options.discoveredModels ?? (await fetchLoopbackModels(gatewayPort, secretToken));
+  const dynamicTemplates = buildDynamicProviderTemplates(discovered);
+  const allTemplates: OmniModelTemplate[] = [...OMNISWARM_MODEL_TEMPLATES, ...dynamicTemplates];
+
   const store = new ModelStore(modelsPath, codec);
   const existingModels = store.read();
   const existingByName = new Map(existingModels.map((model) => [model.name, model]));
@@ -193,9 +331,13 @@ export async function syncOmniSwarmModels(
   let synced = 0;
   let updated = 0;
 
-  for (const template of OMNISWARM_MODEL_TEMPLATES) {
+  for (const template of allTemplates) {
     const existing = existingByName.get(template.name);
     const desiredEffortGroup = (existing?.effortGroup as EffortGroupSpec | undefined) ?? template.effortGroup;
+    const defaultThinking = template.supportsThinking ?? true;
+    const defaultVision = template.supportsVision ?? true;
+    const defaultCtx = template.contextWindow ?? 1_000_000;
+    const defaultMaxOut = template.maxOutputTokens ?? 65_536;
 
     if (!existing) {
       toUpsert.push({
@@ -210,10 +352,10 @@ export async function syncOmniSwarmModels(
         ...(template.reasoningEffort ? { reasoningEffort: template.reasoningEffort } : {}),
         ...(template.effortGroup ? { effortGroup: { ...template.effortGroup } } : {}),
         enabled: true,
-        supportsThinking: true,
-        supportsVision: true,
-        contextWindow: 1_000_000,
-        maxOutputTokens: 65_536,
+        supportsThinking: defaultThinking,
+        supportsVision: defaultVision,
+        contextWindow: defaultCtx,
+        maxOutputTokens: defaultMaxOut,
         timeout: 120000,
         maxRetries: 2,
         ...(template.fallbackModels ? { fallbackModels: [...template.fallbackModels] } : {}),
@@ -251,10 +393,10 @@ export async function syncOmniSwarmModels(
         ...(template.reasoningEffort && !existing.reasoningEffort ? { reasoningEffort: template.reasoningEffort } : {}),
         ...(desiredEffortGroup ? { effortGroup: { ...desiredEffortGroup } } : {}),
         enabled: existing.enabled ?? true,
-        supportsThinking: existing.supportsThinking ?? true,
-        supportsVision: existing.supportsVision ?? true,
-        contextWindow: (existing.contextWindow as number | undefined) ?? 1_000_000,
-        maxOutputTokens: (existing.maxOutputTokens as number | undefined) ?? 65_536,
+        supportsThinking: existing.supportsThinking ?? defaultThinking,
+        supportsVision: existing.supportsVision ?? defaultVision,
+        contextWindow: (existing.contextWindow as number | undefined) ?? defaultCtx,
+        maxOutputTokens: (existing.maxOutputTokens as number | undefined) ?? defaultMaxOut,
         timeout: (existing.timeout as number | undefined) ?? 120000,
         maxRetries: (existing.maxRetries as number | undefined) ?? 2,
         compactionReasoningEffort: (existing.compactionReasoningEffort as string | undefined) ?? template.compactionReasoningEffort,

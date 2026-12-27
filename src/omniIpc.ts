@@ -314,7 +314,20 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
       const res = await adminFetch<Record<string, unknown>>('POST', '/api/native-engine/login', body, {
         timeoutMs: LOGIN_TIMEOUT_MS,
       });
-      return formatAdminResponse(res);
+      const formatted = formatAdminResponse(res);
+      if (formatted.ok) {
+        const st = getSidecarState();
+        try {
+          await syncModels({
+            configDir,
+            dataDir: st.dataDir,
+            gatewayPort: st.gatewayPort,
+          });
+        } catch {
+          // Non-fatal: keep login success even if picker sync fails
+        }
+      }
+      return formatted;
     },
 
     'omni:accounts-add-cookie': async (payload?: unknown) => {
@@ -378,7 +391,20 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
         undefined,
         { timeoutMs: 30_000 },
       );
-      return formatAdminResponse(res);
+      const formatted = formatAdminResponse(res);
+      if (formatted.ok) {
+        const st = getSidecarState();
+        try {
+          await syncModels({
+            configDir,
+            dataDir: st.dataDir,
+            gatewayPort: st.gatewayPort,
+          });
+        } catch {
+          // Non-fatal
+        }
+      }
+      return formatted;
     },
 
     'omni:accounts-clear-cooldown': async (payload?: unknown) => {

@@ -4054,12 +4054,20 @@ function bootCustomPreload(): void {
           );
           accCard.append(accHead);
           const rq = acc.realtime_quota;
+          const fiveHourTitle =
+            accProv === 'openai'
+              ? 'ChatGPT Session Limit'
+              : accProv === 'muse'
+                ? 'Muse.ai Session Limit'
+                : 'Five Hour Limit Remaining';
+          const weeklyTitle = accProv === 'openai' ? 'ChatGPT Plan Window Remaining' : 'Weekly Limit Remaining';
+          const weeklyWinLabel = accProv === 'openai' ? 'plan window' : 'weekly';
           if (typeof rq?.five_hourly_pct === 'number') {
             renderOmniQuotaMeter(
               accCard,
-              'Five Hour Limit Remaining',
+              fiveHourTitle,
               rq.five_hourly_pct,
-              '5-hour',
+              accProv === 'gemini' ? '5-hour' : 'session',
               rq.five_hourly_resets_at,
               rq.five_hourly_remaining,
             );
@@ -4067,9 +4075,9 @@ function bootCustomPreload(): void {
           if (typeof rq?.weekly_pct === 'number') {
             renderOmniQuotaMeter(
               accCard,
-              'Weekly Limit Remaining',
+              weeklyTitle,
               rq.weekly_pct,
-              'weekly',
+              weeklyWinLabel,
               rq.weekly_resets_at,
               rq.weekly_remaining,
             );
@@ -4268,7 +4276,7 @@ function bootCustomPreload(): void {
             setStatus(status, String(out.error || `Browser login (${prov}) failed.`), true);
           } else {
             pickerWrap.hidden = true;
-            setStatus(status, `New ${prov.toUpperCase()} account added via browser login.`);
+            setStatus(status, `New ${prov.toUpperCase()} account added & models synced to picker.`);
           }
           await reload();
         },

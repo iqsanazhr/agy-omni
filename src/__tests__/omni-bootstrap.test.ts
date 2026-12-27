@@ -164,4 +164,43 @@ describe('omniBootstrap syncOmniSwarmModels', () => {
     expect(updatedAuto?.enabled).toBe(false);
     expect(cryptoStore.decryptString(String(updatedAuto?.apiKey))).toBe('token-v2-ijklmnop');
   });
+
+  it('dynamically syncs discovered OpenAI and Muse models from /v1/models into custom_models.json', async () => {
+    const dataDir = makeTempDir('omni-data-');
+    const configDir = makeTempDir('omni-cfg-');
+    fs.writeFileSync(path.join(dataDir, 'secret-token.txt'), 'token-multi-provider-1234', 'utf8');
+
+    const res = await syncOmniSwarmModels({
+      dataDir,
+      configDir,
+      gatewayPort: 8081,
+      discoveredModels: [
+        { id: 'gemini-helium', provider: 'gemini', display_name: 'Helium' },
+        { id: 'auto', provider: 'openai', display_name: 'ChatGPT Auto (auto)' },
+        { id: 'research', provider: 'openai', display_name: 'ChatGPT Deep Research (research)' },
+        { id: 'gpt-6-t-mini-mini', provider: 'openai', display_name: 'Noise' },
+        { id: 'gpt-6', provider: 'openai', display_name: 'ChatGPT GPT-6 (gpt-6)' },
+        { id: 'gpt-6-mini', provider: 'openai', display_name: 'ChatGPT GPT-6 Mini (gpt-6-mini)' },
+        { id: 'gpt-6-t-mini', provider: 'openai', display_name: 'ChatGPT GPT-6 Thinking (gpt-6-t-mini)', supports_thinking_level: true },
+        { id: 'muse-1.3-spark', provider: 'muse', display_name: 'Muse 1.3 Spark (Meta Hatch)' },
+      ],
+    });
+    expect(res).toEqual({ synced: 13, updated: 0, skipped: false });
+
+    const models = readModelConfig(path.join(configDir, 'custom_models.json'));
+    const gpt6 = models.find((m) => m.name === 'models/omniswarm-openai-gpt-6');
+    const gpt6Mini = models.find((m) => m.name === 'models/omniswarm-openai-gpt-6-mini');
+    const gpt6Think = models.find((m) => m.name === 'models/omniswarm-openai-gpt-6-t-mini');
+    const muse = models.find((m) => m.name === 'models/omniswarm-muse-muse-1.3-spark');
+    expect(gpt6?.displayName).toBe('ChatGPT GPT-6');
+    expect(gpt6?.externalModelName).toBe('gpt-6');
+    expect(gpt6?.fallbackModels).toEqual(['models/omniswarm-openai-gpt-6-mini']);
+    expect(gpt6Mini?.displayName).toBe('ChatGPT GPT-6 Mini');
+    expect(gpt6Think?.supportsThinking).toBe(true);
+    expect(gpt6Think?.contextWindow).toBe(256_000);
+    expect(muse?.displayName).toBe('Muse 1.3 Spark');
+    expect(muse?.externalModelName).toBe('muse-1.3-spark');
+    expect(models.find((m) => m.externalModelName === 'auto')).toBeUndefined();
+    expect(models.find((m) => m.externalModelName === 'research')).toBeUndefined();
+  });
 });
