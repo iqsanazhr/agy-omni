@@ -87,6 +87,11 @@ Measured live on **2026-12-26** (`Windows 11 x64`) against the bundled **`omnisw
 
 > **Key Takeaway for `agy-omni` Users:** Default templates (`templates/omniswarm/addon_settings.json`) now enable **`"omniHybridCursor": true`** (cutting Turn-2+ input size by **85.4%**) and route subagents to **`models/omniswarm-gemini-4-neon-medium`** &amp; **`models/omniswarm-gemini-helium-medium`** instead of Low-locked `*-task` (`*`). Vector SVG: [`docs/benchmark-deepmind.svg`](docs/benchmark-deepmind.svg).
 
+> [!IMPORTANT]
+> **Multi-Provider Support &amp; Muse 1.3 Spark Tooling Limitation:**
+> - **Full Agentic Tool-Calling (File Edit, Terminal, Parallel Tools):** Supported on **Gemini (`Helium` / `Neon`)**, **Claude (`Sonnet 5.6` / `Haiku 5.5` / `Opus` / `Fable` — 200K context + live 5h/7d quota)**, and **OpenAI (`GPT-6` / `GPT-6 Mini` — 32K context on Free tier)**.
+> - **Muse (`muse-1.3-spark` / Meta Hatch) — Chat, Code &amp; JSON Only:** Muse runs its own persistent Meta sandbox VM with a model-level anti-tool-proxy guardrail and cross-chat memory (`memory/*.md`), so it refuses to emit external tool-call payloads for Antigravity/Hermes. OmniSwarm automatically strips `<omni_call>` tool-protocol injection for `muse-*` models to avoid polluting Muse's memory and keep Muse fast and clean for pure chat, reasoning, code generation, and JSON output. Use **Gemini**, **Claude**, or **OpenAI** whenever you need local workspace tool execution.
+
 ---
 
 ## Antigravity Omni vs. Separate External Gateway / Vanilla AGY
