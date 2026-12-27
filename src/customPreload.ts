@@ -130,10 +130,14 @@ const isChatGptLabel = (text: string) =>
   /\b(?:gpt(?:[- ]?\d|\b)|chatgpt|openai|codex)\b/i.test(text);
 const isMuseLabel = (text: string) =>
   /\b(?:muse(?:[- ]?\d|\b)|meta[- ]?hatch|atlas)\b/i.test(text);
+const isClaudeLabel = (text: string) =>
+  /\b(?:claude|sonnet(?:[- ]?\d|\b)|opus(?:[- ]?\d|\b)|haiku(?:[- ]?\d|\b)|fable(?:[- ]?\d|\b))\b/i.test(text);
 const GEMINI_LOGO_PATH_D =
   'M12 1.5c.8 6.2 4.3 9.7 10.5 10.5-6.2.8-9.7 4.3-10.5 10.5-.8-6.2-4.3-9.7-10.5-10.5 6.2-.8 9.7-4.3 10.5-10.5z';
 const MUSE_LOGO_PATH_D =
   'M9.5 2.5L11.4 8l5.5 1.9L11.4 11.8 9.5 17.3 7.6 11.8 2.1 9.9 7.6 8 9.5 2.5zM18.5 13l1 3 3 1-3 1-1 3-1-3-3-1 3-1 1-3z';
+const CLAUDE_LOGO_PATH_D =
+  'M12 1.75c.55 0 1 .45 1 1v5.9l4.17-4.17a1 1 0 1 1 1.42 1.42L14.41 10.07l5.64-1.51a1 1 0 1 1 .52 1.93L14.93 12l5.64 1.51a1 1 0 0 1-.52 1.93l-5.64-1.51 4.18 4.17a1 1 0 0 1-1.42 1.42L13 15.35v5.9a1 1 0 1 1-2 0v-5.9l-4.17 4.17a1 1 0 1 1-1.42-1.42l4.18-4.17-5.64 1.51a1 1 0 1 1-.52-1.93L9.07 12l-5.64-1.51a1 1 0 0 1 .52-1.93l5.64 1.51L5.41 5.9a1 1 0 0 1 1.42-1.42L11 8.65v-5.9c0-.55.45-1 1-1z';
 function createGeminiLogo(size = 15): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -173,6 +177,27 @@ function createMuseLogo(size = 15): SVGSVGElement {
   svg.dataset.agyMuseLogo = '1';
   const pathEl = document.createElementNS(ns, 'path');
   pathEl.setAttribute('d', MUSE_LOGO_PATH_D);
+  svg.appendChild(pathEl);
+  return svg;
+}
+function createClaudeLogo(size = 15): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', '#D97757');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'agy-claude-logo');
+  svg.style.width = `${size}px`;
+  svg.style.height = `${size}px`;
+  svg.style.display = 'inline-block';
+  svg.style.flexShrink = '0';
+  svg.style.marginRight = '6px';
+  svg.style.verticalAlign = 'middle';
+  svg.dataset.agyClaudeLogo = '1';
+  const pathEl = document.createElementNS(ns, 'path');
+  pathEl.setAttribute('d', CLAUDE_LOGO_PATH_D);
   svg.appendChild(pathEl);
   return svg;
 }
@@ -3748,13 +3773,15 @@ function bootCustomPreload(): void {
     applyLockedRowState(node, label);
     if (
       node.querySelector(
-        '[data-agy-chatgpt-logo="1"], [data-agy-muse-logo="1"], [data-agy-gemini-logo="1"], [data-agy-omni-logo="1"], [data-agy-chatgpt-composer-logo="1"], [data-agy-muse-composer-logo="1"], [data-agy-omni-composer-logo="1"]',
+        '[data-agy-chatgpt-logo="1"], [data-agy-muse-logo="1"], [data-agy-claude-logo="1"], [data-agy-gemini-logo="1"], [data-agy-omni-logo="1"], [data-agy-chatgpt-composer-logo="1"], [data-agy-muse-composer-logo="1"], [data-agy-claude-composer-logo="1"], [data-agy-omni-composer-logo="1"]',
       )
     ) {
       return;
     }
     if (isChatGptLabel(label)) {
       insertPickerRowLogo(node, createChatGptLogo(15), isChatGptLabel);
+    } else if (isClaudeLabel(label)) {
+      insertPickerRowLogo(node, createClaudeLogo(15), isClaudeLabel);
     } else if (isMuseLabel(label)) {
       insertPickerRowLogo(node, createMuseLogo(15), isMuseLabel);
     } else if (isOmniSwarmLabel(label)) {
@@ -3797,7 +3824,7 @@ function bootCustomPreload(): void {
         continue;
       }
       if (
-        btn.querySelector('[data-agy-chatgpt-logo="1"]:not([data-agy-chatgpt-composer-logo="1"]),[data-agy-muse-logo="1"]:not([data-agy-muse-composer-logo="1"]),[data-agy-gemini-logo="1"],[data-agy-omni-logo="1"]:not([data-agy-omni-composer-logo="1"])')
+        btn.querySelector('[data-agy-chatgpt-logo="1"]:not([data-agy-chatgpt-composer-logo="1"]),[data-agy-muse-logo="1"]:not([data-agy-muse-composer-logo="1"]),[data-agy-claude-logo="1"]:not([data-agy-claude-composer-logo="1"]),[data-agy-gemini-logo="1"],[data-agy-omni-logo="1"]:not([data-agy-omni-composer-logo="1"])')
       ) {
         continue;
       }
@@ -3805,10 +3832,12 @@ function bootCustomPreload(): void {
       const existingOmni = btn.querySelector<HTMLElement>('[data-agy-omni-composer-logo="1"]');
       const existingGpt = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-chatgpt-composer-logo="1"]');
       const existingMuse = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-muse-composer-logo="1"]');
+      const existingClaude = btn.querySelector<SVGSVGElement | HTMLElement>('[data-agy-claude-composer-logo="1"]');
       const canDecorate = label.length < 100 && !btn.querySelector('h1,h2,h3,p,textarea,input');
       if (isChatGptLabel(label) && canDecorate) {
         if (existingOmni) existingOmni.remove();
         if (existingMuse) existingMuse.remove();
+        if (existingClaude) existingClaude.remove();
         if (!existingGpt) {
           const icon = createChatGptLogo(13);
           icon.dataset.agyChatgptComposerLogo = '1';
@@ -3818,9 +3847,23 @@ function bootCustomPreload(): void {
           if (textTarget) textTarget.insertAdjacentElement('beforebegin', icon);
           else btn.insertAdjacentElement('afterbegin', icon);
         }
+      } else if (isClaudeLabel(label) && canDecorate) {
+        if (existingOmni) existingOmni.remove();
+        if (existingGpt) existingGpt.remove();
+        if (existingMuse) existingMuse.remove();
+        if (!existingClaude) {
+          const icon = createClaudeLogo(13);
+          icon.dataset.agyClaudeComposerLogo = '1';
+          const textTarget = Array.from(btn.querySelectorAll<HTMLElement>('span,div')).find(
+            (el) => !el.children.length && isClaudeLabel(el.textContent || ''),
+          );
+          if (textTarget) textTarget.insertAdjacentElement('beforebegin', icon);
+          else btn.insertAdjacentElement('afterbegin', icon);
+        }
       } else if (isMuseLabel(label) && canDecorate) {
         if (existingOmni) existingOmni.remove();
         if (existingGpt) existingGpt.remove();
+        if (existingClaude) existingClaude.remove();
         if (!existingMuse) {
           const icon = createMuseLogo(13);
           icon.dataset.agyMuseComposerLogo = '1';
@@ -3833,6 +3876,7 @@ function bootCustomPreload(): void {
       } else if (isOmniSwarmLabel(label) && canDecorate) {
         if (existingGpt) existingGpt.remove();
         if (existingMuse) existingMuse.remove();
+        if (existingClaude) existingClaude.remove();
         if (!existingOmni) {
           const img = createOmniSwarmLogo(14);
           img.style.width = '14px';
@@ -3848,6 +3892,7 @@ function bootCustomPreload(): void {
         if (existingOmni) existingOmni.remove();
         if (existingGpt) existingGpt.remove();
         if (existingMuse) existingMuse.remove();
+        if (existingClaude) existingClaude.remove();
       }
     }
   }
@@ -4119,7 +4164,7 @@ function bootCustomPreload(): void {
           element('div', 'agy-muted', snap?.error || 'Quota unavailable — start OmniSwarm engine or sign in an account.'),
         );
       } else if (!snap.accounts?.length) {
-        qFrag.append(element('div', 'agy-muted', 'No AI accounts registered yet. Add Gemini, OpenAI, or Muse in AI Accounts.'));
+        qFrag.append(element('div', 'agy-muted', 'No AI accounts registered yet. Add Gemini, OpenAI, Claude, or Muse in AI Accounts.'));
       } else {
         for (const acc of snap.accounts) {
           const accCard = element('div', 'agy-omni-quota-acc');
@@ -4128,9 +4173,16 @@ function bootCustomPreload(): void {
           const provBadge = element(
             'span',
             'agy-pool-badge agy-omni-tier-badge',
-            accProv === 'openai' ? 'OPENAI' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
+            accProv === 'openai' ? 'OPENAI' : accProv === 'claude' ? 'CLAUDE' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
           );
-          provBadge.style.background = accProv === 'openai' ? '#10A37F' : accProv === 'muse' ? '#7C3AED' : '#2563EB';
+          provBadge.style.background =
+            accProv === 'openai'
+              ? '#10A37F'
+              : accProv === 'claude'
+                ? '#D97757'
+                : accProv === 'muse'
+                  ? '#7C3AED'
+                  : '#2563EB';
           provBadge.style.color = '#fff';
           accHead.append(
             createOmniAccountNameEl(acc.label, undefined, acc.id),
@@ -4142,10 +4194,17 @@ function bootCustomPreload(): void {
           const fiveHourTitle =
             accProv === 'openai'
               ? 'ChatGPT Session Limit'
-              : accProv === 'muse'
-                ? 'Muse.ai Session Limit'
-                : 'Five Hour Limit Remaining';
-          const weeklyTitle = accProv === 'openai' ? 'ChatGPT Plan Window Remaining' : 'Weekly Limit Remaining';
+              : accProv === 'claude'
+                ? 'Claude 5-Hour Limit Remaining'
+                : accProv === 'muse'
+                  ? 'Muse.ai Session Limit'
+                  : 'Five Hour Limit Remaining';
+          const weeklyTitle =
+            accProv === 'openai'
+              ? 'ChatGPT Plan Window Remaining'
+              : accProv === 'claude'
+                ? 'Claude 7-Day Limit Remaining'
+                : 'Weekly Limit Remaining';
           const weeklyWinLabel = accProv === 'openai' ? 'plan window' : 'weekly';
           if (typeof rq?.five_hourly_pct === 'number') {
             renderOmniQuotaMeter(
@@ -4279,7 +4338,7 @@ function bootCustomPreload(): void {
     actions.style.margin = '0';
     const reload = async () => renderOmniAccountsTab(body, status, omniTabRenderVersion);
 
-    let selectedProvider: 'gemini' | 'openai' | 'muse' = 'gemini';
+    let selectedProvider: 'gemini' | 'openai' | 'claude' | 'muse' = 'gemini';
     const pickerWrap = element('div', 'agy-omni-acc-row');
     pickerWrap.hidden = true;
     pickerWrap.style.flexDirection = 'column';
@@ -4288,11 +4347,11 @@ function bootCustomPreload(): void {
     pickerWrap.append(element('strong', '', 'Pilih Provider Sebelum Login'));
     const provGrid = element('div');
     provGrid.style.display = 'grid';
-    provGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+    provGrid.style.gridTemplateColumns = 'repeat(4, 1fr)';
     provGrid.style.gap = '6px';
-    const provButtons: Array<{ id: 'gemini' | 'openai' | 'muse'; el: HTMLButtonElement; color: string }> = [];
+    const provButtons: Array<{ id: 'gemini' | 'openai' | 'claude' | 'muse'; el: HTMLButtonElement; color: string }> = [];
     const provDefs: Array<{
-      id: 'gemini' | 'openai' | 'muse';
+      id: 'gemini' | 'openai' | 'claude' | 'muse';
       label: string;
       color: string;
       makeLogo: () => SVGSVGElement;
@@ -4308,6 +4367,7 @@ function bootCustomPreload(): void {
           return icon;
         },
       },
+      { id: 'claude', label: 'Claude', color: '#D97757', makeLogo: () => createClaudeLogo(15) },
       { id: 'muse', label: 'Muse', color: '#7C3AED', makeLogo: () => createMuseLogo(15) },
     ];
     const updateProvButtons = () => {
@@ -4402,7 +4462,7 @@ function bootCustomPreload(): void {
     const group = element('div', 'agy-group');
     if (!accounts.length) {
       const empty = element('div', 'agy-row');
-      empty.append(element('div', 'agy-muted', 'No AI accounts connected yet. Click Login via Browser to choose Gemini, OpenAI, or Muse.'));
+      empty.append(element('div', 'agy-muted', 'No AI accounts connected yet. Click Login via Browser to choose Gemini, OpenAI, Claude, or Muse.'));
       group.append(empty);
     } else {
       for (const acc of accounts) {
@@ -4416,9 +4476,16 @@ function bootCustomPreload(): void {
         const provBadge = element(
           'span',
           'agy-pool-badge agy-omni-tier-badge',
-          accProv === 'openai' ? 'OPENAI' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
+          accProv === 'openai' ? 'OPENAI' : accProv === 'claude' ? 'CLAUDE' : accProv === 'muse' ? 'MUSE' : 'GEMINI',
         );
-        provBadge.style.background = accProv === 'openai' ? '#10A37F' : accProv === 'muse' ? '#7C3AED' : '#2563EB';
+        provBadge.style.background =
+          accProv === 'openai'
+            ? '#10A37F'
+            : accProv === 'claude'
+              ? '#D97757'
+              : accProv === 'muse'
+                ? '#7C3AED'
+                : '#2563EB';
         provBadge.style.color = '#fff';
         headLine.append(
           createOmniAccountNameEl(acc.label, acc.email, acc.id),

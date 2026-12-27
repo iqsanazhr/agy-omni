@@ -182,12 +182,13 @@ function tryDecodeKey(entry: ModelEntry, codec: SecretCodec): string | null {
   }
 }
 
-function detectDynamicProvider(m: DiscoveredOmniModel): 'openai' | 'muse' | null {
+function detectDynamicProvider(m: DiscoveredOmniModel): 'openai' | 'muse' | 'claude' | null {
   const prov = String(m.provider || '').trim().toLowerCase();
   const owned = String(m.owned_by || '').trim().toLowerCase();
   const low = String(m.id || '').trim().toLowerCase();
   if (!low) return null;
   if (prov === 'muse' || owned === 'meta-muse' || low.startsWith('muse-') || low === 'muse') return 'muse';
+  if (prov === 'claude' || owned === 'anthropic' || low.startsWith('claude-') || low === 'claude') return 'claude';
   if (
     prov === 'openai' ||
     owned === 'openai' ||
@@ -201,7 +202,11 @@ function detectDynamicProvider(m: DiscoveredOmniModel): 'openai' | 'muse' | null
   return null;
 }
 
-function formatDynamicModelDisplayName(provider: 'openai' | 'muse', id: string, rawDisplay?: string): string {
+function formatDynamicModelDisplayName(
+  provider: 'openai' | 'muse' | 'claude',
+  id: string,
+  rawDisplay?: string,
+): string {
   const known: Record<string, string> = {
     'gpt-6': 'ChatGPT GPT-6',
     'gpt-6-mini': 'ChatGPT GPT-6 Mini',
@@ -211,11 +216,26 @@ function formatDynamicModelDisplayName(provider: 'openai' | 'muse', id: string, 
     'gpt-5.6-terra-wm': 'ChatGPT GPT-5.6 Terra',
     'gpt-5.6-luna-wm': 'ChatGPT GPT-5.6 Luna',
     'muse-1.3-spark': 'Muse 1.3 Spark',
+    'claude-sonnet-5-6': 'Claude Sonnet 5.6',
+    'claude-haiku-5-5': 'Claude Haiku 5.5',
+    'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+    'claude-sonnet-5': 'Claude Sonnet 5',
+    'claude-opus-5-6': 'Claude Opus 5.6',
+    'claude-opus-5-5': 'Claude Opus 5.5',
+    'claude-opus-5': 'Claude Opus 5',
+    'claude-opus-4-8': 'Claude Opus 4.8',
+    'claude-opus-4-7': 'Claude Opus 4.7',
+    'claude-opus-4-6': 'Claude Opus 4.6',
+    'claude-opus-3': 'Claude Opus 3',
+    'claude-fable-5-2': 'Claude Fable 5.2',
+    'claude-fable-5-1': 'Claude Fable 5.1',
+    'claude-fable-5': 'Claude Fable 5',
   };
   const key = id.toLowerCase();
   if (known[key]) return known[key];
   const cleanRaw = String(rawDisplay || '').trim();
   if (cleanRaw) return cleanRaw.replace(/\s*\([^)]*\)\s*$/, '').trim() || cleanRaw;
+  if (provider === 'claude') return `Claude ${id}`;
   return provider === 'muse' ? `Muse ${id}` : `ChatGPT ${id}`;
 }
 
@@ -248,7 +268,11 @@ function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniM
       displayName: formatDynamicModelDisplayName(prov, id, m.display_name),
       description:
         m.description?.trim() ||
-        (prov === 'muse' ? `Meta Muse.ai (${id}) via OmniSwarm` : `OpenAI ChatGPT (${id}) via OmniSwarm`),
+        (prov === 'muse'
+          ? `Meta Muse.ai (${id}) via OmniSwarm`
+          : prov === 'claude'
+            ? `Anthropic Claude (${id}) via OmniSwarm`
+            : `OpenAI ChatGPT (${id}) via OmniSwarm`),
       externalModelName: id,
       ...(!isLocked && prov === 'openai' && hasGpt6Mini && id.toLowerCase() !== 'gpt-6-mini'
         ? { fallbackModels: ['models/omniswarm-openai-gpt-6-mini'] }
@@ -256,7 +280,7 @@ function buildDynamicProviderTemplates(discovered: DiscoveredOmniModel[]): OmniM
       compactionReasoningEffort: 'low',
       supportsThinking: isThinking,
       supportsVision: false,
-      contextWindow: prov === 'muse' ? 128_000 : isThinking ? 256_000 : 32_768,
+      contextWindow: prov === 'claude' ? 200_000 : prov === 'muse' ? 128_000 : isThinking ? 256_000 : 32_768,
       maxOutputTokens: 16_384,
       ...(isLocked ? { locked: true, lockedReason } : { locked: false }),
     });
