@@ -676,14 +676,18 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
 
     'omni:muse-bridge-config': async (payload?: unknown) => {
       const body = asRecord(payload);
-      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/config', body);
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/config', body, {
+        timeoutMs: 35_000,
+      });
       if (!res.ok) return formatAdminResponse(res);
       return { ...asRecord(res.data), ok: true, success: true };
     },
 
     'omni:muse-bridge-enable': async (payload?: unknown) => {
       const body = asRecord(payload);
-      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/enable', body);
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/enable', body, {
+        timeoutMs: 35_000,
+      });
       if (!res.ok) return formatAdminResponse(res);
       return { ...asRecord(res.data), ok: true, success: true };
     },
