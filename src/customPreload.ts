@@ -496,6 +496,7 @@ const omniAPI = {
   enableMuseBridge: (payload: Record<string, unknown> = {}): Promise<OmniMuseBridgeStatus> =>
     ipcRenderer.invoke('omni:muse-bridge-enable', payload),
   disableMuseBridge: (): Promise<OmniMuseBridgeStatus> => ipcRenderer.invoke('omni:muse-bridge-disable'),
+  autoPairMuseBridge: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('omni:muse-bridge-auto-pair'),
   copyMuseBridgeText: (text: string): Promise<Record<string, unknown>> =>
     ipcRenderer.invoke('omni:muse-bridge-copy-text', { text }),
 };
@@ -5392,16 +5393,33 @@ function bootCustomPreload(): void {
 
       const pairBtns = element('div', 'agy-actions');
       pairBtns.style.marginTop = '8px';
+      pairBtns.append(
+        button(
+          'Auto-Pair to Muse (1-Click)',
+          async () => {
+            setStatus(status, 'Running 1-click Auto-Pair to Muse (sending prompt, filling Secure Vault, approving host)…');
+            const out = unwrapOmniPayload<Record<string, unknown>>(await omniAPI.autoPairMuseBridge());
+            if (out.ok === false || out.error) {
+              throw new Error(String(out.error || 'Auto-Pair failed. You can still pair manually using Copy Pairing Prompt.'));
+            }
+            const r = (out.result && typeof out.result === 'object' ? out.result : {}) as Record<string, unknown>;
+            const approved = Number(r.approved_count || 0);
+            setStatus(status, `Auto-Pair complete! Vault submitted & ${approved} host approval(s) granted.`);
+            await reload();
+          },
+          status,
+          true,
+        ),
+      );
       if (museBr.pairing_prompt) {
         pairBtns.append(
           button(
-            'Copy Pairing Prompt for Muse',
+            'Copy Pairing Prompt',
             async () => {
               await omniAPI.copyMuseBridgeText(String(museBr.pairing_prompt || ''));
               setStatus(status, 'Copied Muse pairing prompt. Paste in Muse chat, then paste Bearer token in Secure Vault.');
             },
             status,
-            true,
           ),
         );
       }
