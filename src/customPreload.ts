@@ -394,6 +394,14 @@ interface OmniMuseBridgeEvent {
   ok?: boolean;
 }
 
+interface OmniMuseAccountItem {
+  id: string;
+  label?: string;
+  enabled?: boolean;
+  paired?: boolean;
+  paired_at?: number | null;
+}
+
 interface OmniMuseBridgeStatus {
   ok?: boolean;
   enabled?: boolean;
@@ -404,6 +412,7 @@ interface OmniMuseBridgeStatus {
   pairing_stage?: string;
   pairing_error?: string | null;
   pairing_completed_at?: number;
+  muse_accounts?: OmniMuseAccountItem[];
   execution_mode?: 'native_ide_relay' | 'direct_progress' | string;
   transport?: 'cloudflare' | 'custom_url' | 'edge_wss' | 'ngrok' | 'tailscale' | string;
   custom_public_url?: string;
@@ -502,7 +511,8 @@ const omniAPI = {
   enableMuseBridge: (payload: Record<string, unknown> = {}): Promise<OmniMuseBridgeStatus> =>
     ipcRenderer.invoke('omni:muse-bridge-enable', payload),
   disableMuseBridge: (): Promise<OmniMuseBridgeStatus> => ipcRenderer.invoke('omni:muse-bridge-disable'),
-  autoPairMuseBridge: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('omni:muse-bridge-auto-pair'),
+  autoPairMuseBridge: (opts: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
+    ipcRenderer.invoke('omni:muse-bridge-auto-pair', opts),
   copyMuseBridgeText: (text: string): Promise<Record<string, unknown>> =>
     ipcRenderer.invoke('omni:muse-bridge-copy-text', { text }),
 };
@@ -5204,12 +5214,42 @@ function bootCustomPreload(): void {
     museCard.append(pairBanner);
 
     let autoPairBtnRef: HTMLButtonElement | null = null;
+    let pairAllBtnRef: HTMLButtonElement | null = null;
+    let museAccountSelectRef: HTMLSelectElement | null = null;
+    let museAccountsSummaryRef: HTMLElement | null = null;
     const logWrap = element('div', 'agy-group');
     logWrap.id = 'agy-omni-muse-recent-events';
     logWrap.style.marginTop = '10px';
     logWrap.append(element('strong', '', 'Recent Muse Bridge Activity'));
     const logList = element('div');
     logWrap.append(logList);
+
+    const syncMuseAccountSelector = (accounts: OmniMuseAccountItem[] | undefined) => {
+      const enabledAccs = Array.isArray(accounts) ? accounts.filter((a) => a.enabled !== false) : [];
+      if (museAccountSelectRef) {
+        const prev = museAccountSelectRef.value;
+        const optFrag = document.createDocumentFragment();
+        for (const acc of enabledAccs) {
+          const opt = element('option');
+          opt.value = acc.id;
+          const lbl = acc.label && acc.label.trim() ? acc.label.trim() : acc.id;
+          opt.textContent = `${lbl} (${acc.paired ? 'Paired ✓' : 'Not Paired'})`;
+          optFrag.append(opt);
+        }
+        museAccountSelectRef.replaceChildren(optFrag);
+        if (prev && enabledAccs.some((a) => a.id === prev)) {
+          museAccountSelectRef.value = prev;
+        }
+      }
+      if (museAccountsSummaryRef) {
+        if (enabledAccs.length > 0) {
+          const pairedCnt = enabledAccs.filter((a) => a.paired).length;
+          museAccountsSummaryRef.textContent = `Muse Accounts Paired: ${pairedCnt}/${enabledAccs.length}`;
+        } else {
+          museAccountsSummaryRef.textContent = 'No enabled Muse account in AI Accounts';
+        }
+      }
+    };
 
     const applyMuseLiveSnapshot = (snap: OmniMuseBridgeStatus & Record<string, unknown>) => {
       const st = String(snap.state || (snap.enabled ? 'listening' : 'offline'));
@@ -5267,6 +5307,13 @@ function bootCustomPreload(): void {
           : pStatus === 'paired'
             ? 'Re-Pair to Muse (1-Click)'
             : 'Auto-Pair to Muse (1-Click)';
+      }
+      if (pairAllBtnRef) {
+        pairAllBtnRef.disabled = pBusy;
+        pairAllBtnRef.textContent = pBusy ? 'Pairing All…' : 'Pair All Muse Accounts';
+      }
+      if (Array.isArray(snap.muse_accounts)) {
+        syncMuseAccountSelector(snap.muse_accounts);
       }
 
       const evs = Array.isArray(snap.recent_events) ? snap.recent_events.slice(-6).reverse() : [];
@@ -5547,6 +5594,30 @@ function bootCustomPreload(): void {
       );
       pairBox.append(urlRow);
 
+      const enabledMuseAccounts = Array.isArray(museBr.muse_accounts)
+        ? museBr.muse_accounts.filter((a) => a.enabled !== false)
+        : [];
+      const accSummary = element('div', 'agy-muted');
+      accSummary.id = 'agy-omni-muse-accounts-summary';
+      accSummary.style.marginTop = '8px';
+      museAccountsSummaryRef = accSummary;
+      pairBox.append(accSummary);
+
+      if (enabledMuseAccounts.length > 1) {
+        const accPicker = selectField(
+          pairBox,
+          'Target Muse Account (Account Pool)',
+          'agy-omni-muse-account-target',
+          enabledMuseAccounts.map((a) => [
+            a.id,
+            `${a.label && a.label.trim() ? a.label.trim() : a.id} (${a.paired ? 'Paired ✓' : 'Not Paired'})`,
+          ]),
+          enabledMuseAccounts[0].id,
+        );
+        museAccountSelectRef = accPicker;
+      }
+      syncMuseAccountSelector(museBr.muse_accounts);
+
       const pairBtns = element('div', 'agy-actions');
       pairBtns.style.marginTop = '8px';
       const autoPairBtn = button(
@@ -5556,9 +5627,10 @@ function bootCustomPreload(): void {
             ? 'Re-Pair to Muse (1-Click)'
             : 'Auto-Pair to Muse (1-Click)',
         async () => {
+          const targetId = museAccountSelectRef?.value || '';
           setStatus(status, 'Starting 1-click Auto-Pair to Muse…');
           const out = unwrapOmniPayload<OmniMuseBridgeStatus & Record<string, unknown>>(
-            await omniAPI.autoPairMuseBridge(),
+            await omniAPI.autoPairMuseBridge(targetId ? { account_id: targetId } : {}),
           );
           if (out.ok === false || out.error) {
             throw new Error(String(out.error || 'Auto-Pair failed. You can still pair manually using Copy Pairing Prompt.'));
@@ -5578,6 +5650,33 @@ function bootCustomPreload(): void {
       autoPairBtn.disabled = pairingInProgress;
       autoPairBtnRef = autoPairBtn;
       pairBtns.append(autoPairBtn);
+
+      if (enabledMuseAccounts.length > 1) {
+        const pairAllBtn = button(
+          pairingInProgress ? 'Pairing All…' : 'Pair All Muse Accounts',
+          async () => {
+            setStatus(status, `Starting Auto-Pair for all ${enabledMuseAccounts.length} Muse accounts…`);
+            const out = unwrapOmniPayload<OmniMuseBridgeStatus & Record<string, unknown>>(
+              await omniAPI.autoPairMuseBridge({ pair_all: true }),
+            );
+            if (out.ok === false || out.error) {
+              throw new Error(String(out.error || 'Pair All Muse Accounts failed.'));
+            }
+            setStatus(
+              status,
+              out.already_running
+                ? 'Auto-Pair is already running — tracking live progress…'
+                : `Pairing all ${enabledMuseAccounts.length} Muse accounts sequentially…`,
+            );
+            applyMuseLiveSnapshot(out);
+            startMusePairPoll();
+          },
+          status,
+        );
+        pairAllBtn.disabled = pairingInProgress;
+        pairAllBtnRef = pairAllBtn;
+        pairBtns.append(pairAllBtn);
+      }
       if (museBr.pairing_prompt) {
         pairBtns.append(
           button(

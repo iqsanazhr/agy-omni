@@ -694,8 +694,9 @@ export function createOmniActions(deps: OmniIpcDeps): Record<string, OmniActionH
       return { ...asRecord(res.data), ok: true, success: true };
     },
 
-    'omni:muse-bridge-auto-pair': async () => {
-      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/auto-pair', {});
+    'omni:muse-bridge-auto-pair': async (opts?: unknown) => {
+      const body = asRecord(opts);
+      const res = await adminFetch<Record<string, unknown>>('POST', '/api/muse-bridge/auto-pair', body);
       if (!res.ok) return formatAdminResponse(res);
       return { ...asRecord(res.data), ok: true, success: true };
     },
