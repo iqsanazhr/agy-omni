@@ -289,6 +289,8 @@ describe('standalone custom model addon', () => {
       'storage:get-diagnostics',
       'storage:clear-diagnostics',
       'storage:get-chat-context-usage',
+      'storage:get-offline-mode',
+      'storage:set-offline-mode',
       'storage:get-omniswarm-quota',
       'omni:engine-status',
       'omni:engine-restart',
@@ -311,8 +313,16 @@ describe('standalone custom model addon', () => {
       'omni:routing-get',
       'omni:routing-save',
       'omni:security-status',
+      'omni:load-status',
+      'omni:load-reset',
       'omni:security-copy-token',
       'omni:security-rotate-mcp-token',
+      'omni:muse-bridge-status',
+      'omni:muse-bridge-config',
+      'omni:muse-bridge-enable',
+      'omni:muse-bridge-disable',
+      'omni:muse-bridge-auto-pair',
+      'omni:muse-bridge-copy-text',
     ]);
     expect(fixture.exposed).toEqual({});
   });

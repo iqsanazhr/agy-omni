@@ -704,4 +704,70 @@ describe('Omni System native Settings UI', () => {
       }),
     );
   });
+
+  it('keeps Overview quota list scrollable with many accounts and restores native container on tab switch', async () => {
+    const manyAccounts = Array.from({ length: 12 }, (_, idx) => ({
+      id: `acc-${idx + 1}`,
+      label: `Account ${idx + 1}`,
+      provider: idx % 4 === 0 ? 'muse' : idx % 4 === 1 ? 'openai' : idx % 4 === 2 ? 'claude' : 'gemini',
+      tier: idx % 4 === 0 ? 'muse' : 'Pro',
+      realtime_quota: {
+        subscription_tier: idx % 4 === 0 ? 'MUSE' : 'Pro',
+        five_hourly_pct: (idx * 7) % 100,
+        weekly_pct: (idx * 5) % 100,
+        five_hourly_remaining: `${100 - ((idx * 7) % 100)}%`,
+        weekly_remaining: `${100 - ((idx * 5) % 100)}%`,
+        synced_at: Math.floor(Date.now() / 1000),
+      },
+    }));
+
+    mountPreloadWithDom(
+      `
+      <div role="dialog" aria-modal="true" class="agy-dialog settings-modal-container">
+        <div class="flex h-full w-full">
+          <div class="h-full w-full flex flex-col bg-sidebar" data-testid="settings-sidebar">
+            <div class="flex-1 flex flex-col gap-1 pb-3 overflow-y-auto pt-3">
+              <button type="button" data-testid="settings-nav-item-General" aria-current="page"><span>General</span></button>
+            </div>
+          </div>
+          <div data-testid="settings-main-scroller" class="flex w-full h-full overflow-hidden min-h-0">
+            <div class="grow w-full overflow-hidden">
+              <div id="native-general-screen"><h1>General Settings</h1></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `,
+      (channel, payload) => {
+        if (channel === 'omni:quota-get' || channel === 'storage:get-omniswarm-quota') {
+          return { ok: true, synced_at: Math.floor(Date.now() / 1000), accounts: manyAccounts };
+        }
+        return defaultInvokeHandler(channel, payload as Record<string, unknown> | undefined);
+      },
+    );
+    await flushMicrotasks(8);
+
+    const scroller = document.querySelector<HTMLElement>('[data-testid="settings-main-scroller"]')!;
+    const grow = scroller.querySelector<HTMLElement>('.grow')!;
+    expect(scroller.dataset.agyOmniScrollHost).toBeUndefined();
+
+    // Open Omni System (Overview & Engine is default first tab)
+    document.getElementById('agy-omni-nav-item')!.click();
+    await flushMicrotasks(12);
+
+    const panel = document.getElementById('agy-omni-system-panel')!;
+    expect(panel.hidden).toBe(false);
+    expect(scroller.dataset.agyOmniScrollHost).toBe('1');
+    expect(grow.dataset.agyOmniScrollHost).toBe('1');
+    expect(panel.querySelectorAll('.agy-omni-quota-acc')).toHaveLength(12);
+    expect(panel.querySelector('.agy-omni-quota-list')).toBeTruthy();
+    const styleText = document.getElementById('agy-manager-style')?.textContent || '';
+    expect(styleText).toContain('[data-agy-omni-scroll-host="1"]{overflow-y:auto!important');
+
+    // Switching back to native tab cleans up scroll host attributes
+    document.querySelector<HTMLButtonElement>('[data-testid="settings-nav-item-General"]')!.click();
+    expect(panel.hidden).toBe(true);
+    expect(scroller.dataset.agyOmniScrollHost).toBeUndefined();
+    expect(grow.dataset.agyOmniScrollHost).toBeUndefined();
+  });
 });

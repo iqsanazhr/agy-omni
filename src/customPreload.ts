@@ -777,8 +777,10 @@ function bootCustomPreload(): void {
       .agy-omni-nav-item[data-active="true"]{background:var(--sidebar-secondary,var(--agy-subtle));color:var(--foreground,var(--agy-fg-strong));font-weight:500}
       .agy-omni-nav-item .agy-omni-logo{margin-right:0;width:16px;height:16px}
       .agy-omni-nav-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:none}
-      #agy-omni-system-panel{width:100%;max-width:780px;margin:0 auto;padding:28px 36px 40px;min-width:0;color:var(--agy-fg)}
+      #agy-omni-system-panel{width:100%;max-width:780px;margin:0 auto;padding:28px 36px 56px;min-width:0;color:var(--agy-fg);overscroll-behavior:contain}
       #agy-omni-system-panel.agy-omni-panel-fallback{margin:24px 0 12px;padding:20px 0 0;max-width:100%;border-top:1px solid var(--agy-border)}
+      [data-agy-omni-scroll-host="1"]{overflow-y:auto!important;overflow-x:hidden!important;min-height:0!important;max-height:100%!important}
+      .agy-omni-quota-list{display:flex;flex-direction:column;min-width:0}
       .agy-omni-header{display:flex;flex-direction:column;gap:4px;margin-bottom:20px}
       .agy-omni-header-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .agy-omni-header-row h2{font-size:20px!important;font-weight:600!important;letter-spacing:-0.02em!important;line-height:1.3;color:var(--agy-fg-strong)}
@@ -4072,6 +4074,20 @@ function bootCustomPreload(): void {
       delete el.dataset.agyOmniDimmed;
     }
   }
+  function clearOmniScrollHosts(): void {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-agy-omni-scroll-host="1"]'))) {
+      delete el.dataset.agyOmniScrollHost;
+    }
+  }
+  function ensureOmniScrollHost(contentPane: HTMLElement): HTMLElement {
+    clearOmniScrollHosts();
+    const scroller = contentPane.closest<HTMLElement>('[data-testid="settings-main-scroller"]') || contentPane;
+    scroller.dataset.agyOmniScrollHost = '1';
+    if (contentPane !== scroller) {
+      contentPane.dataset.agyOmniScrollHost = '1';
+    }
+    return scroller;
+  }
   function restoreOmniHiddenSiblings(): void {
     for (const [el, prevHidden] of omniHiddenSiblings.entries()) {
       if (el.isConnected) {
@@ -4081,6 +4097,7 @@ function bootCustomPreload(): void {
     }
     omniHiddenSiblings.clear();
     clearDimmedNativeNavItems();
+    clearOmniScrollHosts();
   }
   function setOmniPanelVisible(active: boolean, contentPane: HTMLElement, panel: HTMLElement, sidebar?: HTMLElement): void {
     omniPanelActive = active;
@@ -4104,7 +4121,7 @@ function bootCustomPreload(): void {
         child.dataset.agyOmniHidden = '1';
       }
       panel.hidden = false;
-      const scroller = contentPane.closest<HTMLElement>('[data-testid="settings-main-scroller"]') || contentPane;
+      const scroller = ensureOmniScrollHost(contentPane);
       scroller.scrollTop = 0;
       void renderOmniActiveSubTab().catch(() => {});
     } else {
@@ -4229,7 +4246,7 @@ function bootCustomPreload(): void {
     const quotaCard = element('div', 'agy-omni-card');
     const quotaHead = element('div', 'agy-toolbar');
     quotaHead.append(element('h3', '', 'Live 5-Hour & Weekly Quota Monitor'));
-    const quotaBody = element('div');
+    const quotaBody = element('div', 'agy-omni-quota-list');
     const renderQuotaBody = (snap: OmniSwarmQuotaSnapshot) => {
       const qFrag = document.createDocumentFragment();
       if (!snap || snap.ok === false) {
@@ -4482,7 +4499,12 @@ function bootCustomPreload(): void {
         async () => {
           const prov = selectedProvider;
           const label = labelInput.value.trim();
-          setStatus(status, `Opening isolated browser login for ${prov.toUpperCase()}…`);
+          setStatus(
+            status,
+            prov === 'muse'
+              ? 'Opening isolated browser login for MUSE — sign in and it will link automatically (or close the window once signed in)…'
+              : `Opening isolated browser login for ${prov.toUpperCase()} — finish signing in, then close the browser window to complete linking…`,
+          );
           const out = unwrapOmniPayload<Record<string, unknown>>(
             await omniAPI.loginAccount({
               provider: prov,
@@ -4606,11 +4628,17 @@ function bootCustomPreload(): void {
           button(
             'Re-login',
             async () => {
-              setStatus(status, `Opening browser re-login for ${acc.label || acc.id}…`);
+              const accProvider = (acc as { provider?: string }).provider || 'gemini';
+              setStatus(
+                status,
+                accProvider === 'muse'
+                  ? `Opening browser re-login for ${acc.label || acc.id} — sign in and it will link automatically…`
+                  : `Opening browser re-login for ${acc.label || acc.id} — finish signing in, then close the browser window…`,
+              );
               const out = unwrapOmniPayload<Record<string, unknown>>(
                 await omniAPI.loginAccount({
                   account_id: acc.id,
-                  provider: (acc as { provider?: string }).provider || 'gemini',
+                  provider: accProvider,
                 }),
               );
               if (out.error || out.ok === false) {
@@ -6246,6 +6274,7 @@ function bootCustomPreload(): void {
             child.dataset.agyOmniHidden = '1';
           }
           panel.hidden = false;
+          ensureOmniScrollHost(contentPane);
         }
         const isNativeSidebar = sidebar.matches('[data-testid="settings-sidebar"]');
         let navItem = document.getElementById('agy-omni-nav-item') as HTMLButtonElement | null;
