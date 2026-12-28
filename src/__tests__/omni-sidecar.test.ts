@@ -421,6 +421,108 @@ describe('addonSettings omniHybridCursor & customRequest header', () => {
     expect(capturedHeaders[0]['x-omni-use-cursor']).toBeUndefined();
     expect(capturedHeaders[0]['x-omni-session-id']).toBeTruthy();
   });
+
+  it('surfaces OmniSwarm JSON/SSE error details and does not lock out loopback models via global circuit breaker', async () => {
+    let mode: '400' | 'sse-err' | 'ok' = '400';
+    let hits = 0;
+    const gw = await startLoopbackServer((req, res) => {
+      if (req.url === '/') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', name: 'gemini-omni-gateway', version: '3.0.0' }));
+        return;
+      }
+      hits += 1;
+      if (mode === '400') {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'too many image attachments: 65 (max 64)' } }));
+        return;
+      }
+      if (mode === 'sse-err') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.end('data: {"error":{"message":"upstream error: sample stream failure"}}\n\ndata: [DONE]\n\n');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'chatcmpl-ok',
+          choices: [{ index: 0, message: { role: 'assistant', content: 'recovered ok' }, finish_reason: 'stop' }],
+        }),
+      );
+    });
+    const adm = await startLoopbackServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', version: '3.0.0', host: '127.0.0.1' }));
+    });
+    await startOmniSidecar({ dataDir: makeTempDir(), adminPort: adm.port, gatewayPort: gw.port, mcpPort: 18770 });
+
+    const model: CustomModel = {
+      name: 'models/omniswarm-gemini-4-neon-high',
+      displayName: 'OmniSwarm Neon (High)',
+      description: 'Neon',
+      provider: 'custom',
+      apiFormat: 'openai',
+      apiKey: 'test-key',
+      apiUrl: `http://127.0.0.1:${gw.port}/v1`,
+      externalModelName: 'gemini-4-neon',
+      enabled: true,
+    };
+
+    const runOnce = async (stream: boolean) => {
+      let status = 0;
+      let body = '';
+      const res = new EventEmitter() as unknown as http.ServerResponse;
+      res.headersSent = false;
+      res.writableEnded = false;
+      res.destroyed = false;
+      res.writeHead = ((code: number) => {
+        status = code;
+        (res as unknown as { headersSent: boolean }).headersSent = true;
+        return res;
+      }) as unknown as http.ServerResponse['writeHead'];
+      res.write = ((chunk: string | Buffer) => {
+        body += String(chunk);
+        return true;
+      }) as unknown as http.ServerResponse['write'];
+      res.end = ((chunk?: string | Buffer) => {
+        if (chunk) body += String(chunk);
+        (res as unknown as { writableEnded: boolean }).writableEnded = true;
+        return res;
+      }) as unknown as http.ServerResponse['end'];
+      await runCustomModelRequest(
+        res,
+        model,
+        { conversationId: 'conv-err', contents: [{ role: 'user', parts: [{ text: 'hello' }] }] },
+        stream,
+        [model],
+        true,
+        'request',
+        { omniHybridCursor: false },
+      );
+      return { status, body };
+    };
+
+    // 1. HTTP 400 error details surfaced
+    mode = '400';
+    const r400 = await runOnce(false);
+    expect(r400.status).toBe(400);
+    expect(r400.body).toContain('too many image attachments: 65 (max 64)');
+
+    // 2. Repeated SSE stream errors surface details and NEVER trip circuit breaker to 503
+    mode = 'sse-err';
+    for (let i = 0; i < 4; i++) {
+      const rErr = await runOnce(true);
+      expect(rErr.status).toBe(502);
+      expect(rErr.body).toContain('OmniSwarm stream error: upstream error: sample stream failure');
+    }
+
+    // 3. Subsequent request still hits OmniSwarm immediately (no 503 circuit lockout)
+    mode = 'ok';
+    const rOk = await runOnce(false);
+    expect(rOk.status).toBe(200);
+    expect(rOk.body).toContain('recovered ok');
+    expect(hits).toBeGreaterThanOrEqual(5);
+  });
 });
 
 describe('desktop.ts OmniSwarm sidecar hooks', () => {

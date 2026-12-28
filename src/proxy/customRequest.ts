@@ -219,6 +219,42 @@ export function buildFallbackChain(primary: CustomModel, allModels: CustomModel[
   return chain;
 }
 
+function isOmniSwarmModelTarget(model: CustomModel): boolean {
+  try {
+    const u = new URL(model.apiUrl || '');
+    const isLoopbackHttp = u.protocol === 'http:' && (u.hostname === '127.0.0.1' || u.hostname === 'localhost');
+    if (!isLoopbackHttp) return false;
+    const omniGatewayPort = String(getOmniSidecarState().gatewayPort || DEFAULT_OMNI_GATEWAY_PORT);
+    return (
+      u.port === omniGatewayPort ||
+      u.port === String(DEFAULT_OMNI_GATEWAY_PORT) ||
+      /omniswarm/i.test(`${model.name || ''} ${model.displayName || ''} ${model.description || ''}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function extractOmniSwarmErrorMessage(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: { message?: unknown } | string; message?: unknown };
+    const candidate =
+      typeof parsed?.error === 'string'
+        ? parsed.error
+        : typeof parsed?.error?.message === 'string'
+          ? parsed.error.message
+          : typeof parsed?.message === 'string'
+            ? parsed.message
+            : '';
+    const clean = candidate.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return clean ? clean.slice(0, 300) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** The sole retry/fallback owner; nothing is retried after any model output was received. */
 export async function runCustomModelRequest(
   res: http.ServerResponse,
@@ -334,14 +370,20 @@ export async function runCustomModelRequest(
         break;
       }
       // Include transport configuration so editing a broken endpoint does not retain its open circuit.
+      const isOmniModel = isOmniSwarmModelTarget(model);
+      // OmniSwarm manages its own account pool & cooldowns on loopback; avoid tripping a
+      // process-wide 30s circuit breaker ("No configured model is currently available" 503)
+      // when a single conversation hits an upstream/stream error unless explicitly configured.
+      const effectiveCircuitBreaker = model.circuitBreaker ?? (isOmniModel ? { enabled: false } : undefined);
       const circuitKey = JSON.stringify([model.name, model.apiUrl, model.apiFormat || model.provider]);
-      if (!circuits.acquire(circuitKey, model.circuitBreaker)) {
+      if (!circuits.acquire(circuitKey, effectiveCircuitBreaker)) {
         counts.circuitSkips += 1;
         continue;
       }
       if (modelIndex > 0) counts.fallbacks += 1;
       let modelFailed = false;
-      const retries = kind === 'generation-test' ? 0 : Math.min(5, Math.max(0, model.maxRetries ?? 3));
+      const defaultRetries = isOmniModel ? 1 : 3;
+      const retries = kind === 'generation-test' ? 0 : Math.min(5, Math.max(0, model.maxRetries ?? defaultRetries));
       const cloudCode = model.provider === 'google-cloudcode';
       const opencode = !cloudCode && isOpencodeEndpoint(model.apiUrl, model.provider);
       const accountCount =
@@ -577,6 +619,7 @@ export async function runCustomModelRequest(
             const errorBody =
               status === 400 ||
               status === 422 ||
+              isOmniSwarmTarget ||
               (cloudCode && [403, 429].includes(status)) ||
               (opencode && [401, 403].includes(status))
                 ? await boundedErrorBody(upstream)
@@ -587,6 +630,7 @@ export async function runCustomModelRequest(
                 : undefined;
             const retryAfter = decision?.retryAfterMs ?? parseRetryAfter(upstream.headers['retry-after']);
             const hint = status === 400 || status === 422 ? toolSchemaErrorHint(errorBody) : '';
+            const omniDetail = isOmniSwarmTarget ? extractOmniSwarmErrorMessage(errorBody) : '';
             upstream.destroy();
             throw new UpstreamError(
               `${
@@ -596,7 +640,9 @@ export async function runCustomModelRequest(
                     : describeGoogleAccessError(status).message
                   : opencode && [401, 403].includes(status)
                     ? describeOpencodeAccessError(status, errorBody)
-                    : `Upstream returned HTTP ${status}.`
+                    : omniDetail
+                      ? `OmniSwarm returned HTTP ${status}: ${omniDetail}`
+                      : `Upstream returned HTTP ${status}.`
               }${hint}`,
               status,
               !!decision || status === 408 || status === 429 || status >= 500,
@@ -631,8 +677,15 @@ export async function runCustomModelRequest(
                   throw new UpstreamError('Upstream sent malformed SSE JSON.');
                 }
               }
-              if (chunk.error || chunk.type === 'error' || chunk.type === 'response.failed')
-                throw new UpstreamError('Upstream reported a stream error.');
+              if (chunk.error || chunk.type === 'error' || chunk.type === 'response.failed') {
+                const rawErr =
+                  isOmniSwarmTarget && typeof chunk.error?.message === 'string'
+                    ? chunk.error.message.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300)
+                    : '';
+                throw new UpstreamError(
+                  rawErr ? `OmniSwarm stream error: ${rawErr}` : 'Upstream reported a stream error.',
+                );
+              }
               if (cloudCode && chunk.response) chunk = chunk.response;
               diagnostic.observe(chunk, format);
               const delta = chunk.choices?.[0]?.delta;
@@ -835,7 +888,7 @@ export async function runCustomModelRequest(
             break modelLoop;
           }
           if (res.headersSent || upstreamOutput) {
-            circuits.fail(circuitKey, model.circuitBreaker);
+            circuits.fail(circuitKey, effectiveCircuitBreaker);
             break modelLoop;
           }
           if (
@@ -866,7 +919,7 @@ export async function runCustomModelRequest(
           clearRequestState(stateKey);
         }
       }
-      if (modelFailed) circuits.fail(circuitKey, model.circuitBreaker);
+      if (modelFailed) circuits.fail(circuitKey, effectiveCircuitBreaker);
       else circuits.cancel(circuitKey);
       if (!failure.mayFallback) break;
     }
